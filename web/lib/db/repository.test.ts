@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { ensureTopicLevelsTable } from "./migrate-topic-levels";
+import { ensureStudyTables } from "./migrate-study-tables";
 import { toDateOnly } from "@/lib/domain";
 import type { DisciplineId, UserId } from "@/lib/domain";
 
@@ -21,7 +21,7 @@ test("repositories scope user data and keep cycle mutations atomic", async () =>
     "CREATE TABLE materias (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, disciplina_id INTEGER NOT NULL, materia TEXT NOT NULL, submateria TEXT, criado_em TEXT NOT NULL DEFAULT (datetime('now')), comentario TEXT)",
     "CREATE TABLE ciclo_estudos (id INTEGER PRIMARY KEY AUTOINCREMENT, posicao INTEGER NOT NULL UNIQUE, disciplina_id INTEGER NOT NULL UNIQUE, horas REAL NOT NULL DEFAULT 1.0 CHECK (horas > 0))",
   ], "write");
-  assert.equal(await ensureTopicLevelsTable(migrationClient), "created");
+  assert.deepEqual(await ensureStudyTables(migrationClient), { niveis_materias: "created", fila_estudos: "created" });
 
   const repository = await import("./repository");
   const userOne = "user-one" as UserId;
@@ -126,7 +126,7 @@ test("repositories scope user data and keep cycle mutations atomic", async () =>
   assert.equal((await services.saveTopicLevel(user, newOne, { topic: topicName, level: "basico" })).success, true);
   assert.equal((await services.saveTopicLevel(user, newOne, { topic: topicName, level: "avancado" })).success, true);
   assert.equal((await services.saveTopicLevel(user, newOne, { topic: "Simulado", level: "basico" })).success, false);
-  assert.equal(await ensureTopicLevelsTable(migrationClient), "already there");
+  assert.deepEqual(await ensureStudyTables(migrationClient), { niveis_materias: "already there", fila_estudos: "already there" });
   assert.deepEqual(await repository.listTopicLevels(userOne, newOne), { [topicName]: "avancado" });
   assert.deepEqual(await repository.listTopicLevels(userOne, disciplineOne), {});
 

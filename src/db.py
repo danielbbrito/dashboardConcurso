@@ -68,6 +68,22 @@ CREATE TABLE IF NOT EXISTS materias (
 CREATE INDEX IF NOT EXISTS idx_materias_data       ON materias(data);
 CREATE INDEX IF NOT EXISTS idx_materias_disciplina ON materias(disciplina_id);
 
+CREATE TABLE IF NOT EXISTS niveis_materias (
+    disciplina_id INTEGER NOT NULL REFERENCES disciplinas(id),
+    materia       TEXT NOT NULL,
+    nivel         TEXT NOT NULL,
+    atualizado_em TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (disciplina_id, materia)
+);
+
+CREATE TABLE IF NOT EXISTS fila_estudos (
+    id            INTEGER PRIMARY KEY,
+    posicao       INTEGER NOT NULL CHECK (posicao >= 1),
+    disciplina_id INTEGER REFERENCES disciplinas(id),
+    horas         REAL NOT NULL DEFAULT 1.0 CHECK (horas > 0),
+    atual         INTEGER NOT NULL DEFAULT 0 CHECK (atual IN (0, 1))
+);
+
 CREATE TABLE IF NOT EXISTS ciclo_estudos (
     id            INTEGER PRIMARY KEY,
     posicao       INTEGER NOT NULL UNIQUE,

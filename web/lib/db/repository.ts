@@ -18,6 +18,8 @@ import {
 import {
   computeKpis,
   DEFAULT_STUDY_LEVEL,
+  groupQueueRows,
+  isQueueOrder,
   isStudyLevel,
   type DateOnly,
   type Discipline,
@@ -30,6 +32,7 @@ import {
   type StudyHours,
   type StudyHoursInput,
   type StudyLevel,
+  type StudyQueueRow,
   type StudiedTopic,
   type StudiedTopicInput,
   type TopicLevelInput,
@@ -42,7 +45,7 @@ import {
 import { disciplineDisplayName } from "@/lib/catalog";
 
 import { db } from "./client";
-import { disciplineNotes, disciplines, questionSessions, studyCycleEntries, studyHours, studiedTopics, topicLevels } from "./schema";
+import { disciplineNotes, disciplines, questionSessions, studyCycleEntries, studyHours, studiedTopics, studyQueueRows, topicLevels } from "./schema";
 
 export type DateRange = { from?: DateOnly | null; to?: DateOnly | null };
 export type QuestionSessionFilters = DateRange & { disciplineIds?: DisciplineId[] };
@@ -381,5 +384,68 @@ export async function saveStudyCycleHours(_userId: UserId, hoursByDiscipline: Re
       if (current) await tx.update(studyCycleEntries).set({ hours }).where(eq(studyCycleEntries.id, current.id));
       else await tx.insert(studyCycleEntries).values({ disciplineId, position: nextPosition++, hours });
     }
+  });
+}
+
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function queueRows(source: typeof db | Transaction): Promise<StudyQueueRow[]> {
+  const rows = await source.select().from(studyQueueRows).orderBy(asc(studyQueueRows.position), asc(studyQueueRows.id));
+  return rows.map((row) => ({ ...row, disciplineId: row.disciplineId as DisciplineId | null }));
+}
+
+export async function listStudyQueue(_userId: UserId): Promise<StudyQueueRow[]> {
+  return queueRows(db);
+}
+
+/** Fills an empty queue. Each row starts with the hours its discipline has in the old cycle. */
+export async function createStudyQueue(_userId: UserId, positions: readonly (readonly (DisciplineId | null)[])[]): Promise<void> {
+  await db.transaction(async (tx) => {
+    if ((await queueRows(tx)).length > 0) return;
+    const hours = new Map((await tx.select().from(studyCycleEntries)).map((row) => [row.disciplineId, row.hours]));
+    await tx.insert(studyQueueRows).values(positions.flatMap((disciplineIds, index) => disciplineIds.map((disciplineId) => ({
+      position: index + 1,
+      disciplineId,
+      hours: (disciplineId === null ? undefined : hours.get(disciplineId)) ?? 1,
+      current: index === 0,
+    }))));
+  });
+}
+
+/** `order` lists the position ids. The current position stays current wherever it goes. False if it is not a full order. */
+export async function saveQueueOrder(_userId: UserId, order: unknown): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const positions = groupQueueRows(await queueRows(tx));
+    if (!isQueueOrder(order, positions)) return false;
+    for (const { id, rows } of positions) {
+      await tx.update(studyQueueRows).set({ position: order.indexOf(id) + 1 }).where(inArray(studyQueueRows.id, rows.map((row) => row.id)));
+    }
+    return true;
+  });
+}
+
+/** Hours by row id. False if a value or a row is invalid. */
+export async function saveQueueHours(_userId: UserId, hoursByRow: unknown): Promise<boolean> {
+  const validation = validateCycleHours(hoursByRow);
+  if (!validation.success) return false;
+  return db.transaction(async (tx) => {
+    const known = new Set((await queueRows(tx)).map((row) => String(row.id)));
+    const entries = Object.entries(validation.data);
+    if (entries.some(([id]) => !known.has(id))) return false;
+    for (const [id, hours] of entries) await tx.update(studyQueueRows).set({ hours }).where(eq(studyQueueRows.id, Number(id)));
+    return true;
+  });
+}
+
+/** Moves on from the current position, and from the last one back to the first. False if `id` is no longer the current one. */
+export async function completeQueuePosition(_userId: UserId, id: unknown): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const positions = groupQueueRows(await queueRows(tx));
+    const index = positions.findIndex((position) => position.current);
+    if (index < 0 || positions[index].id !== id) return false;
+    const next = positions[(index + 1) % positions.length];
+    await tx.update(studyQueueRows).set({ current: false });
+    await tx.update(studyQueueRows).set({ current: true }).where(eq(studyQueueRows.position, next.position));
+    return true;
   });
 }

@@ -1,7 +1,7 @@
 import { createClient } from "@libsql/client";
 import { loadEnvConfig } from "@next/env";
 
-import { ensureTopicLevelsTable } from "../lib/db/migrate-topic-levels";
+import { ensureStudyTables } from "../lib/db/migrate-study-tables";
 
 async function main(): Promise<void> {
   loadEnvConfig(process.cwd(), process.env.NODE_ENV === "development");
@@ -10,7 +10,7 @@ async function main(): Promise<void> {
   console.log(`Database target: ${url.startsWith("file:") ? url : new URL(url).hostname}`);
   const client = createClient({ url, ...(authToken ? { authToken } : {}) });
   try {
-    console.log(`Table niveis_materias: ${await ensureTopicLevelsTable(client)}`);
+    for (const [table, result] of Object.entries(await ensureStudyTables(client))) console.log(`Table ${table}: ${result}`);
   } finally {
     await client.close();
   }

@@ -54,6 +54,15 @@ export const topicLevels = sqliteTable("niveis_materias", {
   updatedAt: text("atualizado_em"),
 }, (table) => [primaryKey({ columns: [table.disciplineId, table.topic] })]);
 
+/** Queue of the Pós-edital. Rows with the same position are studied together; no discipline means the essay exam. */
+export const studyQueueRows = sqliteTable("fila_estudos", {
+  id: integer("id").primaryKey(),
+  position: integer("posicao").notNull(),
+  disciplineId: integer("disciplina_id"),
+  hours: real("horas").notNull(),
+  current: integer("atual", { mode: "boolean" }).notNull(),
+});
+
 export const studyCycleEntries = sqliteTable("ciclo_estudos", {
   id: integer("id").primaryKey(),
   disciplineId: integer("disciplina_id").notNull(),
