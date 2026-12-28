@@ -1,4 +1,4 @@
-import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 // The web app intentionally uses the Streamlit schema as its single-user store.
 export const disciplines = sqliteTable("disciplinas", {
@@ -46,6 +46,13 @@ export const studiedTopics = sqliteTable("materias", {
   comment: text("comentario"),
   createdAt: text("criado_em"),
 });
+
+export const topicLevels = sqliteTable("niveis_materias", {
+  disciplineId: integer("disciplina_id").notNull(),
+  topic: text("materia").notNull(),
+  level: text("nivel").notNull(),
+  updatedAt: text("atualizado_em"),
+}, (table) => [primaryKey({ columns: [table.disciplineId, table.topic] })]);
 
 export const studyCycleEntries = sqliteTable("ciclo_estudos", {
   id: integer("id").primaryKey(),

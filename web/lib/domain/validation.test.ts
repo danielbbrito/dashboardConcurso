@@ -10,6 +10,7 @@ import {
   validateQuestionSession,
   validateStudiedTopic,
   validateStudyHours,
+  validateTopicLevel,
   MAX_COMMENT_LENGTH,
 } from "./index";
 import type { DisciplineId } from "./index";
@@ -131,4 +132,18 @@ test("validates cycle uniqueness, known disciplines, and hour limits", () => {
   assert.equal(validateCycleOrder([D1, 3 as DisciplineId], [D1, D2]).success, false);
   assert.equal(validateCycleHours({ "1": 1.5 }).success, true);
   assert.equal(validateCycleHours({ "1": 60.1 }).success, false);
+});
+
+test("accepts a study level only for a topic of the discipline", () => {
+  const isCatalogTopic = (id: DisciplineId, topic: string) => id === D1 && topic === "Crase";
+  assert.deepEqual(validateTopicLevel({ topic: "Crase", level: "basico" }, D1, isCatalogTopic), { success: true, data: { disciplineId: D1, topic: "Crase", level: "basico" } });
+  for (const [value, id, field] of [
+    [{ topic: "Crase", level: "basico" }, D2, "topic"],
+    [{ topic: "Crase", level: "Básico" }, D1, "level"],
+    [{ topic: "Crase" }, D1, "level"],
+    [null, D1, "form"],
+  ] as const) {
+    const result = validateTopicLevel(value, id, isCatalogTopic);
+    assert.deepEqual(result.success ? [] : Object.keys(result.error.error.fields ?? {}), [field]);
+  }
 });

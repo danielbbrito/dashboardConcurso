@@ -11,6 +11,7 @@ import {
   recordStudiedTopic,
   updateQuestionSession,
   updateStudiedTopic,
+  upsertTopicLevel,
 } from "@/lib/db/repository";
 import {
   computeKpis,
@@ -22,6 +23,7 @@ import {
   validateQuestionSession,
   validateStudyHours,
   validateStudiedTopic,
+  validateTopicLevel,
 } from "@/lib/domain";
 
 /** The date decides the edital, so a discipline of one cannot be recorded in the period of the other. */
@@ -100,4 +102,11 @@ export async function editStudiedTopic(user: AuthorizedUser, id: string, value: 
   if (!validation.success) return validation;
   const userId = await ensureApplicationUser(user);
   return { success: true as const, data: await updateStudiedTopic(id, userId, validation.data) };
+}
+
+export async function saveTopicLevel(user: AuthorizedUser, disciplineId: DisciplineId, value: unknown) {
+  const validation = validateTopicLevel(value, disciplineId, isCatalogTopic);
+  if (!validation.success) return validation;
+  await upsertTopicLevel(await ensureApplicationUser(user), validation.data);
+  return validation;
 }

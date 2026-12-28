@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
+import { ensureTopicLevelsTable } from "./migrate-topic-levels";
 import { toDateOnly } from "@/lib/domain";
 import type { DisciplineId, UserId } from "@/lib/domain";
 
@@ -20,6 +21,7 @@ test("repositories scope user data and keep cycle mutations atomic", async () =>
     "CREATE TABLE materias (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, disciplina_id INTEGER NOT NULL, materia TEXT NOT NULL, submateria TEXT, criado_em TEXT NOT NULL DEFAULT (datetime('now')), comentario TEXT)",
     "CREATE TABLE ciclo_estudos (id INTEGER PRIMARY KEY AUTOINCREMENT, posicao INTEGER NOT NULL UNIQUE, disciplina_id INTEGER NOT NULL UNIQUE, horas REAL NOT NULL DEFAULT 1.0 CHECK (horas > 0))",
   ], "write");
+  assert.equal(await ensureTopicLevelsTable(migrationClient), "created");
 
   const repository = await import("./repository");
   const userOne = "user-one" as UserId;
@@ -118,6 +120,15 @@ test("repositories scope user data and keep cycle mutations atomic", async () =>
   }
   const names = (await repository.listQuestionSessions(userOne)).items.map(({ disciplineName }) => disciplineName);
   assert.deepEqual(names, ["Língua Portuguesa", "D1"]);
+
+  const topicName = "Domínio da ortografia oficial";
+  assert.deepEqual(await repository.listTopicLevels(userOne, newOne), {});
+  assert.equal((await services.saveTopicLevel(user, newOne, { topic: topicName, level: "basico" })).success, true);
+  assert.equal((await services.saveTopicLevel(user, newOne, { topic: topicName, level: "avancado" })).success, true);
+  assert.equal((await services.saveTopicLevel(user, newOne, { topic: "Simulado", level: "basico" })).success, false);
+  assert.equal(await ensureTopicLevelsTable(migrationClient), "already there");
+  assert.deepEqual(await repository.listTopicLevels(userOne, newOne), { [topicName]: "avancado" });
+  assert.deepEqual(await repository.listTopicLevels(userOne, disciplineOne), {});
 
   await repository.recordQuestionSession(userOne, { studyDate: toDateOnly("2026-12-20"), disciplineId: disciplineTwo, questionsAttempted: 8, correctAnswers: 6, guesses: 2, correctGuesses: 1, difficulty: "medio", topic: "Noções de estatística", subtopic: null, comment: null });
   await repository.recordQuestionSession(userOne, { studyDate: toDateOnly("2026-12-21"), disciplineId: disciplineTwo, questionsAttempted: 2, correctAnswers: 1, guesses: 0, correctGuesses: 0, difficulty: "facil", topic: "Noções de estatística", subtopic: null, comment: null });

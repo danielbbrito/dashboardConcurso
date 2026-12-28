@@ -4,6 +4,7 @@ import type {
   Difficulty,
   PeriodPreset,
   RankingMetric,
+  StudyLevel,
 } from "./constants";
 
 export type DateOnly = string & { readonly __dateOnly: unique symbol };
@@ -68,6 +69,12 @@ export type StudiedTopic = StudiedTopicInput & {
   id: string;
   userId: UserId;
   createdAt: string;
+};
+
+export type TopicLevelInput = {
+  disciplineId: DisciplineId;
+  topic: string;
+  level: StudyLevel;
 };
 
 export type StudyCycleEntry = {

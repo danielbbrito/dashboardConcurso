@@ -17,6 +17,8 @@ import {
 
 import {
   computeKpis,
+  DEFAULT_STUDY_LEVEL,
+  isStudyLevel,
   type DateOnly,
   type Discipline,
   type DisciplineId,
@@ -27,8 +29,10 @@ import {
   type StudyCycleEntry,
   type StudyHours,
   type StudyHoursInput,
+  type StudyLevel,
   type StudiedTopic,
   type StudiedTopicInput,
+  type TopicLevelInput,
   toDateOnly,
   type UserId,
   validateCycleHours,
@@ -38,7 +42,7 @@ import {
 import { disciplineDisplayName } from "@/lib/catalog";
 
 import { db } from "./client";
-import { disciplineNotes, disciplines, questionSessions, studyCycleEntries, studyHours, studiedTopics } from "./schema";
+import { disciplineNotes, disciplines, questionSessions, studyCycleEntries, studyHours, studiedTopics, topicLevels } from "./schema";
 
 export type DateRange = { from?: DateOnly | null; to?: DateOnly | null };
 export type QuestionSessionFilters = DateRange & { disciplineIds?: DisciplineId[] };
@@ -267,6 +271,20 @@ export async function upsertDisciplineNote(userId: UserId, disciplineId: Discipl
     : await db.insert(disciplineNotes).values({ disciplineId, body, updatedAt: sql`datetime('now')` }).returning();
   if (!row) throw new Error("Discipline note upsert did not return a row");
   return { userId, disciplineId: row.disciplineId as DisciplineId, body: row.body, updatedAt: row.updatedAt ?? "" };
+}
+
+/** Levels already set, by topic name. A topic that was never set is absent. */
+export async function listTopicLevels(_userId: UserId, disciplineId: DisciplineId): Promise<Record<string, StudyLevel>> {
+  const rows = await db.select({ topic: topicLevels.topic, level: topicLevels.level }).from(topicLevels).where(eq(topicLevels.disciplineId, disciplineId));
+  return Object.fromEntries(rows.map(({ topic, level }) => [topic, isStudyLevel(level) ? level : DEFAULT_STUDY_LEVEL]));
+}
+
+export async function upsertTopicLevel(_userId: UserId, { disciplineId, topic, level }: TopicLevelInput): Promise<void> {
+  const updatedAt = sql`datetime('now')`;
+  await db.insert(topicLevels).values({ disciplineId, topic, level, updatedAt }).onConflictDoUpdate({
+    target: [topicLevels.disciplineId, topicLevels.topic],
+    set: { level, updatedAt },
+  });
 }
 
 export async function recordStudyHours(userId: UserId, input: StudyHoursInput): Promise<StudyHours> {
