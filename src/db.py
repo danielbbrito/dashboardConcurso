@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS registros (
     chutes        INTEGER NOT NULL DEFAULT 0 CHECK (chutes >= 0),
     chutes_certos INTEGER NOT NULL DEFAULT 0 CHECK (chutes_certos >= 0),
     criado_em     TEXT NOT NULL DEFAULT (datetime('now')),
+    comentario    TEXT,
     CHECK (acertos <= feitas),
     CHECK (chutes <= feitas),
     CHECK (chutes_certos <= acertos),
@@ -60,7 +61,8 @@ CREATE TABLE IF NOT EXISTS materias (
     disciplina_id INTEGER NOT NULL REFERENCES disciplinas(id),
     materia       TEXT NOT NULL,
     submateria    TEXT,
-    criado_em     TEXT NOT NULL DEFAULT (datetime('now'))
+    criado_em     TEXT NOT NULL DEFAULT (datetime('now')),
+    comentario    TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_materias_data       ON materias(data);
@@ -135,6 +137,15 @@ def _migrar_registros(conn):
     for coluna in ("dificuldade", "materia", "submateria"):
         if coluna not in colunas:
             conn.execute(f"ALTER TABLE registros ADD COLUMN {coluna} TEXT")
+    if "comentario" not in colunas:
+        conn.execute("ALTER TABLE registros ADD COLUMN comentario TEXT")
+
+
+def _migrar_materias(conn):
+    linhas = conn.execute("PRAGMA table_info(materias)").fetchall()
+    colunas = {r[1] for r in linhas}
+    if colunas and "comentario" not in colunas:
+        conn.execute("ALTER TABLE materias ADD COLUMN comentario TEXT")
 
 
 def init_db():
@@ -143,6 +154,7 @@ def init_db():
         conn.executescript(_SCHEMA)
         _migrar_ciclo(conn)
         _migrar_registros(conn)
+        _migrar_materias(conn)
     from .seed import seed_disciplinas
 
     seed_disciplinas()

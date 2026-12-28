@@ -24,3 +24,19 @@ test("adds comment columns to legacy record tables idempotently", async () => {
   }
   await client.close();
 });
+
+test("adds comment columns to normalized records schema", async () => {
+  const client = createClient({ url: "file::memory:" });
+  await client.batch([
+    "CREATE TABLE question_sessions (id INTEGER PRIMARY KEY)",
+    "CREATE TABLE studied_topics (id INTEGER PRIMARY KEY)",
+  ], "write");
+
+  await ensureRecordCommentColumns(client);
+
+  const questionColumns = await client.execute('PRAGMA table_info("question_sessions")');
+  const topicColumns = await client.execute('PRAGMA table_info("studied_topics")');
+  assert.ok(questionColumns.rows.some((row) => String(row.name) === "comment"));
+  assert.ok(topicColumns.rows.some((row) => String(row.name) === "comment"));
+  await client.close();
+});
