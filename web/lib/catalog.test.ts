@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { CATALOG_VERSION, DISCIPLINES, TOPIC_CATALOG, topicsForDiscipline } from "./catalog";
+import { CATALOG_VERSION, DISCIPLINES, DISCIPLINES_2026, isCatalogTopic, TOPIC_CATALOG, topicsForDiscipline } from "./catalog";
+import { MAX_TEXT_LENGTH } from "@/lib/domain";
 
 test("matches the current ten-discipline catalog", () => {
   assert.equal(CATALOG_VERSION, "bcb-ti-2024-edital-v1");
@@ -38,5 +39,39 @@ test("matches edital topic and subtopic counts", () => {
     return [topics.length, topics.reduce((sum, [, subtopics]) => sum + subtopics.length, 0)];
   });
   assert.deepEqual(actual, expected);
-  assert.equal(Object.keys(TOPIC_CATALOG).length, 10);
+  assert.equal(Object.keys(TOPIC_CATALOG).length, DISCIPLINES.length + DISCIPLINES_2026.length);
+});
+
+test("matches the 2026 exam: 30 general and 60 specific questions", () => {
+  const sum = (block: string) => DISCIPLINES_2026.filter((item) => item.block === block).reduce((total, { examItems }) => total + examItems, 0);
+  assert.deepEqual(DISCIPLINES_2026.map(({ id }) => id), [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
+  assert.equal(sum("basico"), 30);
+  assert.equal(sum("especifico"), 60);
+  assert.deepEqual(DISCIPLINES_2026.map(({ id }) => topicsForDiscipline(id).length), [6, 1, 14, 5, 8, 5, 5, 9, 5, 14, 10, 7]);
+  assert.deepEqual(topicsForDiscipline(11), topicsForDiscipline(1));
+});
+
+test("keeps database names unique across both editais", () => {
+  const names = [...DISCIPLINES.map(({ name }) => name), ...DISCIPLINES_2026.map(({ databaseName }) => databaseName)];
+  assert.equal(new Set(names).size, 22);
+});
+
+test("keeps 2026 names within the text limit and free of duplicates", () => {
+  for (const { id } of DISCIPLINES_2026) {
+    const topics = topicsForDiscipline(id);
+    assert.equal(new Set(topics.map(([topic]) => topic)).size, topics.length);
+    for (const [topic, subtopics] of topics) {
+      assert.equal(new Set(subtopics).size, subtopics.length, topic);
+      for (const name of [topic, ...subtopics]) {
+        assert.equal(name, name.trim());
+        assert.ok(name.length > 0 && name.length <= MAX_TEXT_LENGTH, name);
+      }
+    }
+  }
+});
+
+test("recognizes catalog topics only within their own discipline", () => {
+  assert.equal(isCatalogTopic(20, "RAG"), true);
+  assert.equal(isCatalogTopic(19, "RAG"), false);
+  assert.equal(isCatalogTopic(99, "RAG"), false);
 });

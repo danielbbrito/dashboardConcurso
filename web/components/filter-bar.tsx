@@ -6,6 +6,7 @@ import { useTransition } from "react";
 import { formatDate } from "@/lib/format";
 import { parseFilters, serializeFilters } from "@/lib/filters";
 import type { DateOnly, DisciplineId, FilterState } from "@/lib/domain";
+import { clampToEdital, type Edital } from "@/lib/editais";
 
 const FILTER_KEYS = ["period", "from", "to", "disciplines", "metric", "minQuestions", "subtopics", "week"];
 
@@ -19,6 +20,19 @@ const periodLabels: Record<FilterState["period"], string> = {
   custom: "Personalizado",
 };
 
+// In a closed period the shortcuts count back from its last day, not from today.
+const closedPeriodLabels: Record<FilterState["period"], string> = { ...periodLabels, today: "Último dia", month: "Último mês" };
+
+function labelsFor(edital: Edital) {
+  return edital.to ? closedPeriodLabels : periodLabels;
+}
+
+function rangeLabel({ from, to }: Pick<FilterState, "from" | "to">): string {
+  if (from && to) return from === to ? formatDate(from) : `${formatDate(from)} a ${formatDate(to)}`;
+  if (from) return `Desde ${formatDate(from)}`;
+  return to ? `Até ${formatDate(to)}` : "Todos os períodos";
+}
+
 export type DisciplineOption = {
   id: DisciplineId;
   name: string;
@@ -27,6 +41,7 @@ export type DisciplineOption = {
 
 type FilterBarProps = {
   disciplines: DisciplineOption[];
+  edital: Edital;
   today: DateOnly;
 };
 
@@ -34,12 +49,13 @@ function dateInputValue(value: DateOnly | null): string {
   return value ?? "";
 }
 
-export function FilterBar({ disciplines, today }: FilterBarProps) {
+export function FilterBar({ disciplines, edital, today }: FilterBarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
-  const filters = parseFilters(new URLSearchParams(searchParams.toString()), today);
+  const filters = parseFilters(new URLSearchParams(searchParams.toString()), today, edital);
+  const dateLimits = { min: edital.from ?? undefined, max: clampToEdital(edital, today) };
 
   function updateUrl(nextFilters: FilterState) {
     const params = new URLSearchParams(searchParams.toString());
@@ -69,24 +85,24 @@ export function FilterBar({ disciplines, today }: FilterBarProps) {
           <div className="flex-grow-1">
             <label className="form-label fw-semibold" htmlFor="period-filter">Período</label>
             <select className="form-select" id="period-filter" onChange={(event) => updateFilters({ period: event.target.value as FilterState["period"] })} value={filters.period}>
-              {Object.entries(periodLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {Object.entries(labelsFor(edital)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </div>
           {filters.period === "custom" ? (
             <>
               <div>
                 <label className="form-label fw-semibold" htmlFor="from-filter">De</label>
-                <input className="form-control" id="from-filter" onChange={(event) => updateFilters({ from: event.target.value as DateOnly })} type="date" value={dateInputValue(filters.from)} />
+                <input className="form-control" {...dateLimits} id="from-filter" onChange={(event) => updateFilters({ from: event.target.value as DateOnly })} type="date" value={dateInputValue(filters.from)} />
               </div>
               <div>
                 <label className="form-label fw-semibold" htmlFor="to-filter">Até</label>
-                <input className="form-control" id="to-filter" onChange={(event) => updateFilters({ to: event.target.value as DateOnly })} type="date" value={dateInputValue(filters.to)} />
+                <input className="form-control" {...dateLimits} id="to-filter" onChange={(event) => updateFilters({ to: event.target.value as DateOnly })} type="date" value={dateInputValue(filters.to)} />
               </div>
             </>
           ) : null}
           <div className="d-flex align-items-center gap-2 text-secondary small">
             {isPending ? <span aria-live="polite">Atualizando...</span> : null}
-            <span>{filters.from && filters.to ? `${formatDate(filters.from)} a ${formatDate(filters.to)}` : "Todos os períodos"}</span>
+            <span>{rangeLabel(filters)}</span>
           </div>
         </div>
 
@@ -118,18 +134,18 @@ export function FilterBar({ disciplines, today }: FilterBarProps) {
             <input checked={filters.includeSubtopics} className="form-check-input" onChange={(event) => updateFilters({ includeSubtopics: event.target.checked })} type="checkbox" />
             <span className="form-check-label">Detalhar subtópicos</span>
           </label>
-          <button className="btn btn-sm btn-link p-0" onClick={() => updateFilters(parseFilters(new URLSearchParams(), today))} type="button">Limpar filtros</button>
+          <button className="btn btn-sm btn-link p-0" onClick={() => updateFilters(parseFilters(new URLSearchParams(), today, edital))} type="button">Limpar filtros</button>
         </div>
-        <ActiveFilterSummary disciplines={disciplines} filters={filters} />
+        <ActiveFilterSummary disciplines={disciplines} edital={edital} filters={filters} />
       </div>
     </section>
   );
 }
 
-export function ActiveFilterSummary({ disciplines, filters }: { disciplines: DisciplineOption[]; filters: FilterState }) {
+export function ActiveFilterSummary({ disciplines, edital, filters }: { disciplines: DisciplineOption[]; edital: Edital; filters: FilterState }) {
   const names = disciplines.filter((discipline) => filters.disciplineIds.includes(discipline.id)).map((discipline) => discipline.name);
   const summary = [
-    periodLabels[filters.period],
+    labelsFor(edital)[filters.period],
     names.length > 0 ? names.join(", ") : "Todas as disciplinas",
     filters.includeSubtopics ? "Com subTópicos" : null,
   ].filter(Boolean);

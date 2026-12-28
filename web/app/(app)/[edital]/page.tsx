@@ -5,6 +5,8 @@ import { getServerEnv } from "@/lib/env";
 import { parseFilters } from "@/lib/filters";
 import { getOverviewData } from "@/lib/overview";
 import { todayDateOnly } from "@/lib/domain";
+import { editalPath } from "@/lib/editais";
+import { requireEdital, type EditalParams } from "@/lib/edital-route";
 import { ensureApplicationUser } from "@/lib/application-user";
 import { FilterBar } from "@/components/filter-bar";
 import { EmptyState } from "@/components/query-states";
@@ -26,13 +28,14 @@ function KpiCard({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default async function OverviewPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function OverviewPage({ params, searchParams }: { params: EditalParams; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const edital = await requireEdital(params);
   const user = await requireAuthorizedUser();
   const env = getServerEnv();
   const today = todayDateOnly(env.timezone);
-  const filters = parseFilters(await searchParams, today);
+  const filters = parseFilters(await searchParams, today, edital);
   const userId = await ensureApplicationUser(user);
-  const [disciplines, overview] = await Promise.all([listDisciplines(), getOverviewData(userId, filters)]);
+  const [disciplines, overview] = await Promise.all([listDisciplines(edital.disciplineIds), getOverviewData(userId, filters)]);
   const hasQuestions = overview.kpis.attempted > 0;
   const rankingRows = overview.ranking.map((row) => ({ ...row, id: row.disciplineId }));
 
@@ -44,10 +47,10 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           <h1 className="h2 mb-2" id="page-title">Visão geral</h1>
           <p className="mb-0 text-secondary">Acompanhe o desempenho e decida o próximo bloco de estudo.</p>
         </div>
-        <a className="btn btn-primary" href="/registrar">Registrar questões</a>
+        <a className="btn btn-primary" href={editalPath(edital, "/registrar")}>Registrar questões</a>
       </div>
 
-      <FilterBar disciplines={disciplines} today={today} />
+      <FilterBar disciplines={disciplines} edital={edital} today={today} />
 
       <div className="row g-3 mb-4">
         <KpiCard label="Questões tentadas" value={formatNumber(overview.kpis.attempted)} />
@@ -60,7 +63,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       </div>
 
       {!hasQuestions ? (
-        <EmptyState actionHref="/registrar" actionLabel="Registrar primeira sessão" description="Ainda não há sessões para o período e disciplinas selecionados." title="Nenhum dado neste filtro" />
+        <EmptyState actionHref={editalPath(edital, "/registrar")} actionLabel="Registrar primeira sessão" description="Ainda não há sessões para o período e disciplinas selecionados." title="Nenhum dado neste filtro" />
       ) : (
         <>
           <div className="mb-4"><OverviewChartsLoader daily={overview.daily} disciplinePerformance={overview.disciplinePerformance} weekly={overview.weekly} /></div>
@@ -73,7 +76,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               {rankingRows.length > 0 ? <ResponsiveDataTable ariaLabel="Ranking de desempenho por disciplina" columns={[{ key: "name", label: "Disciplina", render: (row) => row.disciplineName }, { key: "attempted", label: "Questões", render: (row) => formatNumber(row.attempted) }, { key: "accuracy", label: "Taxa", render: (row) => formatPercent(row.accuracy) }, { key: "safe", label: "Taxa sem chute", render: (row) => formatPercent(row.safeAccuracy) }]} rows={rankingRows} /> : <EmptyState description="Aumente o volume mínimo ou registre mais questões para comparar disciplinas." title="Nenhuma disciplina atingiu o mínimo" />}
             </div>
           </section>
-          <ComparisonSection disciplines={disciplines} today={today} />
+          <ComparisonSection disciplines={disciplines} edital={edital} today={today} />
         </>
       )}
     </section>

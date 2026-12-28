@@ -15,18 +15,25 @@ type QuestionRecordingFormProps = {
   catalog: TopicCatalog;
   disciplines: Discipline[];
   historyKey: string;
-  today: DateOnly;
+  minDate: DateOnly | null;
+  maxDate: DateOnly;
   initialRecord?: QuestionSession;
   onCancel?: () => void;
   onSaved?: () => void;
 };
 
-export function QuestionRecordingForm({ catalog, disciplines, historyKey, today, initialRecord, onCancel, onSaved }: QuestionRecordingFormProps) {
+/** Empty when the record uses a discipline of the other edital, so that saving requires choosing a new one. */
+export function initialDisciplineId(disciplines: Discipline[], record?: { disciplineId: number }): string {
+  if (!record) return String(disciplines[0]?.id ?? "");
+  return disciplines.some(({ id }) => id === record.disciplineId) ? String(record.disciplineId) : "";
+}
+
+export function QuestionRecordingForm({ catalog, disciplines, historyKey, minDate, maxDate, initialRecord, onCancel, onSaved }: QuestionRecordingFormProps) {
   const router = useRouter();
   const editing = Boolean(initialRecord);
   const [values, setValues] = useState(() => ({
-    studyDate: initialRecord?.studyDate ?? today,
-    disciplineId: String(initialRecord?.disciplineId ?? disciplines[0]?.id ?? ""),
+    studyDate: initialRecord?.studyDate ?? maxDate,
+    disciplineId: initialDisciplineId(disciplines, initialRecord),
     questionsAttempted: initialRecord ? String(initialRecord.questionsAttempted) : "",
     correctAnswers: initialRecord ? String(initialRecord.correctAnswers) : "",
     guesses: initialRecord ? String(initialRecord.guesses) : "0",
@@ -80,7 +87,7 @@ export function QuestionRecordingForm({ catalog, disciplines, historyKey, today,
   }
 
   function resetForm() {
-    setValues((current) => ({ ...current, studyDate: today, questionsAttempted: "", correctAnswers: "", guesses: "0", correctGuesses: "0", topic: "", subtopic: "", comment: "" }));
+    setValues((current) => ({ ...current, studyDate: maxDate, questionsAttempted: "", correctAnswers: "", guesses: "0", correctGuesses: "0", topic: "", subtopic: "", comment: "" }));
     setSuccess(null);
     setErrors({});
   }
@@ -89,8 +96,8 @@ export function QuestionRecordingForm({ catalog, disciplines, historyKey, today,
     {errors.form ? <div className="alert alert-danger" id={formErrorId} role="alert">{errors.form}</div> : null}
     {success ? <FeedbackAlert><strong>Sessão registrada.</strong> Taxa de acerto: {formatPercent(success.accuracy)}.<div className="mt-2"><button className="btn btn-sm btn-success me-2" onClick={resetForm} type="button">Registrar outra</button><a className="btn btn-sm btn-outline-success" href="#historico">Ver histórico</a></div></FeedbackAlert> : null}
     <div className="row g-3">
-      <Field error={errors.studyDate} label="Data" name={fieldId("question-date")}><input className="form-control" id={fieldId("question-date")} max={today} onChange={(event) => update("studyDate", event.target.value)} type="date" value={values.studyDate} /></Field>
-      <Field error={errors.disciplineId} label="Disciplina" name={fieldId("question-discipline")}><select className="form-select" id={fieldId("question-discipline")} onChange={(event) => update("disciplineId", event.target.value)} value={values.disciplineId}>{disciplines.map((discipline) => <option key={discipline.id} value={discipline.id}>{discipline.name}</option>)}</select></Field>
+      <Field error={errors.studyDate} label="Data" name={fieldId("question-date")}><input className="form-control" id={fieldId("question-date")} max={maxDate} min={minDate ?? undefined} onChange={(event) => update("studyDate", event.target.value)} type="date" value={values.studyDate} /></Field>
+      <Field error={errors.disciplineId} label="Disciplina" name={fieldId("question-discipline")}><select className="form-select" id={fieldId("question-discipline")} onChange={(event) => update("disciplineId", event.target.value)} value={values.disciplineId}>{values.disciplineId ? null : <option value="">Selecione uma disciplina</option>}{disciplines.map((discipline) => <option key={discipline.id} value={discipline.id}>{discipline.name}</option>)}</select></Field>
       <Field error={errors.questionsAttempted} label="Questões tentadas" name={fieldId("question-attempted")}><input className="form-control" id={fieldId("question-attempted")} min="1" onChange={(event) => update("questionsAttempted", event.target.value)} type="number" value={values.questionsAttempted} /></Field>
       <Field error={errors.correctAnswers} label="Acertos" name={fieldId("question-correct")}><input className="form-control" id={fieldId("question-correct")} min="0" onChange={(event) => update("correctAnswers", event.target.value)} type="number" value={values.correctAnswers} /></Field>
       <Field error={errors.guesses} label="Chutes" name={fieldId("question-guesses")}><input className="form-control" id={fieldId("question-guesses")} min="0" onChange={(event) => update("guesses", event.target.value)} type="number" value={values.guesses} /></Field>

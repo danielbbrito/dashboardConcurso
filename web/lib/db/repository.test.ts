@@ -72,11 +72,67 @@ test("repositories scope user data and keep cycle mutations atomic", async () =>
   await repository.upsertDisciplineNote(userOne, disciplineOne, "Nota privada");
   assert.equal((await repository.getDisciplineNote(userTwo, disciplineOne))?.body, "Nota privada");
 
-  await repository.saveStudyCycleOrder(userOne, [disciplineOne, disciplineTwo]);
-  await repository.saveStudyCycleHours(userOne, { "1": 2, "2": 3 });
-  await repository.saveStudyCycleOrder(userOne, [disciplineTwo, disciplineOne]);
+  const scope = [disciplineOne, disciplineTwo];
+  await repository.saveStudyCycleOrder(userOne, [disciplineOne, disciplineTwo], scope);
+  await repository.saveStudyCycleHours(userOne, { "1": 2, "2": 3 }, scope);
+  await repository.saveStudyCycleOrder(userOne, [disciplineTwo, disciplineOne], scope);
   const cycle = await repository.listStudyCycle(userOne);
   assert.deepEqual(cycle.map((entry) => [entry.disciplineId, entry.position, entry.hours]), [[disciplineTwo, 1, 3], [disciplineOne, 2, 2]]);
+
+  const newOne = 11 as DisciplineId;
+  const newTwo = 12 as DisciplineId;
+  const newScope = [newOne, newTwo];
+  await repository.insertDisciplines([
+    { id: newOne, name: "Língua Portuguesa (2026)", block: "basico", examItems: 10, displayOrder: 11 },
+    { id: newTwo, name: "Língua Inglesa", block: "basico", examItems: 8, displayOrder: 12 },
+  ]);
+  const cycleOf = async (ids: DisciplineId[]) => (await repository.listStudyCycle(userOne)).filter((entry) => ids.includes(entry.disciplineId)).map((entry) => [entry.disciplineId, entry.hours]);
+  await repository.saveStudyCycleOrder(userOne, [newTwo, newOne], newScope);
+  await repository.saveStudyCycleHours(userOne, { "11": 5 }, newScope);
+  assert.deepEqual(await cycleOf(scope), [[disciplineTwo, 3], [disciplineOne, 2]]);
+  await repository.saveStudyCycleOrder(userOne, [disciplineOne, disciplineTwo], scope);
+  assert.deepEqual(await cycleOf(scope), [[disciplineOne, 2], [disciplineTwo, 3]]);
+  assert.deepEqual(await cycleOf(newScope), [[newTwo, 1], [newOne, 5]]);
+  assert.deepEqual((await repository.listStudyCycle(userOne)).map(({ position }) => position), [1, 2, 3, 4]);
+  await assert.rejects(repository.saveStudyCycleOrder(userOne, [disciplineOne, newOne], scope), /ordem/);
+  await assert.rejects(repository.saveStudyCycleHours(userOne, { "11": 1 }, scope), /ordem/);
+  assert.equal((await repository.listStudyCycle(userOne)).length, 4);
+
+  assert.deepEqual((await repository.listDisciplines(newScope)).map(({ id, name }) => [id, name]), [[newOne, "Língua Portuguesa"], [newTwo, "Língua Inglesa"]]);
+  assert.equal((await repository.listDisciplines()).length, 4);
+
+  const services = await import("@/lib/recording-services");
+  const user = { email: "teste", providerSubject: null, isLocal: true };
+  const now = toDateOnly("2026-12-29");
+  const sessionOf = (studyDate: string, disciplineId: DisciplineId) => ({ studyDate, disciplineId, questionsAttempted: 10, correctAnswers: 7, guesses: 0, correctGuesses: 0, difficulty: "medio", topic: null, subtopic: null, comment: null });
+  assert.equal((await services.saveQuestionSession(user, sessionOf("2026-12-28", disciplineOne), now)).success, false);
+  assert.equal((await services.saveQuestionSession(user, sessionOf("2026-12-27", newOne), now)).success, false);
+  assert.equal((await services.saveStudiedTopic(user, { studyDate: "2026-12-28", disciplineId: disciplineOne, topic: "Simulado" }, now)).success, false);
+  assert.equal((await services.saveQuestionSession(user, sessionOf("2026-12-28", newOne), now)).success, true);
+  const oldRecord = await services.saveQuestionSession(user, sessionOf("2026-12-27", disciplineOne), now);
+  assert.equal(oldRecord.success, true);
+  if (oldRecord.success) {
+    const edited = await services.editQuestionSession(user, oldRecord.data.session.id, { ...sessionOf("2026-12-26", disciplineOne), correctAnswers: 9 }, now);
+    assert.equal(edited.success && edited.data?.correctAnswers, 9);
+    assert.equal((await services.editQuestionSession(user, oldRecord.data.session.id, sessionOf("2026-12-28", disciplineOne), now)).success, false);
+  }
+  const names = (await repository.listQuestionSessions(userOne)).items.map(({ disciplineName }) => disciplineName);
+  assert.deepEqual(names, ["Língua Portuguesa", "D1"]);
+
+  await repository.recordQuestionSession(userOne, { studyDate: toDateOnly("2026-12-20"), disciplineId: disciplineTwo, questionsAttempted: 8, correctAnswers: 6, guesses: 2, correctGuesses: 1, difficulty: "medio", topic: "Noções de estatística", subtopic: null, comment: null });
+  await repository.recordQuestionSession(userOne, { studyDate: toDateOnly("2026-12-21"), disciplineId: disciplineTwo, questionsAttempted: 2, correctAnswers: 1, guesses: 0, correctGuesses: 0, difficulty: "facil", topic: "Noções de estatística", subtopic: null, comment: null });
+  assert.deepEqual(await repository.aggregateQuestionsByDisciplineAndTopic(userOne, { to: toDateOnly("2026-12-27") }), [
+    { disciplineId: disciplineOne, topic: null, attempted: 10, correct: 9, guesses: 0, correctGuesses: 0 },
+    { disciplineId: disciplineTwo, topic: "Noções de estatística", attempted: 10, correct: 7, guesses: 2, correctGuesses: 1 },
+  ]);
+  const { getIntegratedData } = await import("@/lib/integrated");
+  const integrated = await getIntegratedData(userOne);
+  const direct = await repository.aggregateQuestionKpis(userOne);
+  assert.equal(integrated.kpis.total.attempted, direct.attempted);
+  assert.equal(integrated.areas.reduce((sum, row) => sum + row.total.correct, 0), direct.correct);
+  assert.equal(integrated.weekly.reduce((sum, row) => sum + row.attempted, 0), direct.attempted);
+  assert.deepEqual(integrated.areas.filter((row) => row.total.attempted > 0).map((row) => [row.name, row.pre.attempted, row.post.attempted]), [["Língua Portuguesa", 10, 10], ["Probabilidade e Estatística", 10, 0]]);
+  assert.deepEqual(integrated.hours, { pre: 2, post: 0, total: 2 });
 
   await migrationClient.close();
 });

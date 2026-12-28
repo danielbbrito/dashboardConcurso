@@ -8,6 +8,7 @@ import { EmptyState, FeedbackAlert } from "@/components/query-states";
 import { ResponsiveDataTable } from "@/components/responsive-data-table";
 import { StudiedTopicForm, type TopicCatalog } from "@/components/studied-topic-form";
 import type { DateOnly, Discipline, PaginatedResult, StudiedTopic } from "@/lib/domain";
+import type { Edital } from "@/lib/editais";
 import { formatDate } from "@/lib/format";
 
 type TopicRow = StudiedTopic & { disciplineName: string };
@@ -16,10 +17,11 @@ type StudiedTopicHistoryProps = {
   result: PaginatedResult<TopicRow>;
   catalog: TopicCatalog;
   disciplines: Discipline[];
-  today: DateOnly;
+  edital: Edital;
+  maxDate: DateOnly;
 };
 
-export function StudiedTopicHistory({ result, catalog, disciplines, today }: StudiedTopicHistoryProps) {
+export function StudiedTopicHistory({ result, catalog, disciplines, edital, maxDate }: StudiedTopicHistoryProps) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [editing, setEditing] = useState<TopicRow | null>(null);
@@ -66,7 +68,8 @@ export function StudiedTopicHistory({ result, catalog, disciplines, today }: Stu
                 initialRecord={editing}
                 onCancel={() => setEditing(null)}
                 onSaved={() => { setEditing(null); setMessage("Registro atualizado."); router.refresh(); }}
-                today={today}
+                maxDate={maxDate}
+                minDate={edital.from}
               />
             </div>
           </div>

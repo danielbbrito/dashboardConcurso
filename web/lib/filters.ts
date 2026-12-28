@@ -8,6 +8,7 @@ import {
   type FilterState,
   type PeriodPreset,
 } from "@/lib/domain";
+import { clampToEdital, type Edital } from "@/lib/editais";
 
 const DEFAULT_PERIOD: PeriodPreset = "30d";
 const DEFAULT_MIN_QUESTIONS = 10;
@@ -34,8 +35,9 @@ function parseDate(value: string | undefined): DateOnly | null {
   return value && isDateOnly(value) ? value : null;
 }
 
-function normalizePeriod(value: string | undefined): PeriodPreset {
-  return value && isPeriodPreset(value) ? value : DEFAULT_PERIOD;
+function normalizePeriod(value: string | undefined, edital: Edital | null): PeriodPreset {
+  if (value && isPeriodPreset(value)) return value;
+  return edital?.to ? "all" : DEFAULT_PERIOD;
 }
 
 function normalizeDates(period: PeriodPreset, from: DateOnly | null, to: DateOnly | null, today: DateOnly): Pick<FilterState, "from" | "to"> {
@@ -55,11 +57,18 @@ function normalizeDates(period: PeriodPreset, from: DateOnly | null, to: DateOnl
   return { from: addDays(today, -29), to: today };
 }
 
-function normalizeDisciplines(value: string | undefined): DisciplineId[] {
+function limitToEdital(dates: Pick<FilterState, "from" | "to">, edital: Edital): Pick<FilterState, "from" | "to"> {
+  return {
+    from: dates.from ? clampToEdital(edital, dates.from) : edital.from,
+    to: dates.to ? clampToEdital(edital, dates.to) : edital.to,
+  };
+}
+
+function normalizeDisciplines(value: string | undefined, edital: Edital | null): DisciplineId[] {
   return [...new Set((value ?? "")
     .split(",")
     .map((item) => Number(item.trim()))
-    .filter((item) => Number.isInteger(item) && item > 0))]
+    .filter((item) => Number.isInteger(item) && item > 0 && (!edital || (edital.disciplineIds as readonly number[]).includes(item))))]
     .sort((a, b) => a - b) as DisciplineId[];
 }
 
@@ -74,15 +83,18 @@ function sundayOfWeek(value: DateOnly): DateOnly {
   return date.toISOString().slice(0, 10) as DateOnly;
 }
 
-export function parseFilters(input: QueryInput, today: DateOnly): FilterState {
-  const period = normalizePeriod(valueOf(input, "period"));
-  const dates = normalizeDates(period, parseDate(valueOf(input, "from")), parseDate(valueOf(input, "to")), today);
+/** With an edital, every period stays inside its dates and shortcuts count back from its last day. */
+export function parseFilters(input: QueryInput, today: DateOnly, edital: Edital | null = null): FilterState {
+  const period = normalizePeriod(valueOf(input, "period"), edital);
+  const reference = edital ? clampToEdital(edital, today) : today;
+  const requested = normalizeDates(period, parseDate(valueOf(input, "from")), parseDate(valueOf(input, "to")), reference);
+  const dates = edital ? limitToEdital(requested, edital) : requested;
   const metricValue = valueOf(input, "metric");
   const week = parseDate(valueOf(input, "week"));
   return {
     period,
     ...dates,
-    disciplineIds: normalizeDisciplines(valueOf(input, "disciplines")),
+    disciplineIds: normalizeDisciplines(valueOf(input, "disciplines"), edital),
     metric: metricValue && isRankingMetric(metricValue) ? metricValue : "accuracy",
     minQuestions: normalizeNonNegativeInteger(valueOf(input, "minQuestions"), DEFAULT_MIN_QUESTIONS),
     includeSubtopics: ["1", "true", "yes"].includes(valueOf(input, "subtopics") ?? ""),
@@ -105,8 +117,8 @@ export function serializeFilters(filters: FilterState): string {
   return params.toString();
 }
 
-export function mergeFilterQuery(current: QueryInput, updates: Partial<FilterState>, today: DateOnly): string {
-  const merged = { ...parseFilters(current, today), ...updates };
+export function mergeFilterQuery(current: QueryInput, updates: Partial<FilterState>, today: DateOnly, edital: Edital | null = null): string {
+  const merged = { ...parseFilters(current, today, edital), ...updates };
   return serializeFilters(merged);
 }
 

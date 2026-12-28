@@ -34,7 +34,55 @@ textarea {
 }
 
 .app-shell {
+  --app-edital-accent: #73b4f2;
+  --app-edital-banner: #dbe9f8;
   min-height: 100vh;
+}
+
+.app-shell[data-edital="pre-edital"] {
+  --app-sidebar: #4a3017;
+  --app-edital-accent: #f0b45f;
+  --app-edital-banner: #f6e3c5;
+}
+
+.app-shell[data-edital="integrado"] {
+  --app-sidebar: #2f3b45;
+  --app-edital-accent: #c3d0da;
+  --app-edital-banner: #e1e7ec;
+}
+
+.app-phase-key {
+  border-radius: 50%;
+  display: inline-block;
+  height: 0.6rem;
+  width: 0.6rem;
+}
+
+.app-edital-exam {
+  color: var(--app-edital-accent);
+}
+
+.app-edital-banner {
+  background: var(--app-edital-banner);
+  color: var(--app-ink);
+}
+
+.app-edital-switcher {
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.app-edital-switcher a {
+  color: #f5f8fb;
+}
+
+.app-edital-switcher a:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.app-edital-switcher a.active {
+  background: var(--app-edital-accent);
+  color: #17212b;
+  font-weight: 600;
 }
 
 .app-sidebar {
@@ -60,7 +108,7 @@ textarea {
 .app-nav-link:hover,
 .app-nav-link.active {
   background: rgba(255, 255, 255, 0.1);
-  border-left-color: #73b4f2;
+  border-left-color: var(--app-edital-accent);
   color: #ffffff;
 }
 

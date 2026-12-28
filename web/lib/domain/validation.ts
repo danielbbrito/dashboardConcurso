@@ -93,9 +93,16 @@ function disciplineIdOrError(value: unknown, field: string, fields: ApiFieldErro
   return value as DisciplineId;
 }
 
+/** Tells whether a topic is in the edital catalog. Catalog names may exceed MAX_TEXT_LENGTH. */
+export type CatalogTopicCheck = (disciplineId: DisciplineId, topic: string) => boolean;
+
+function isKnownTopic(value: unknown, disciplineId: DisciplineId | null, isCatalogTopic?: CatalogTopicCheck): boolean {
+  return typeof value === "string" && disciplineId !== null && isCatalogTopic?.(disciplineId, value.trim()) === true;
+}
+
 export function validateQuestionSession(
   value: unknown,
-  options: { today?: DateOnly; allowLegacyTextLength?: boolean } = {},
+  options: { today?: DateOnly; allowLegacyTextLength?: boolean; isCatalogTopic?: CatalogTopicCheck } = {},
 ): ValidationResult<QuestionSessionInput> {
   const input = objectValue(value);
   const fields: ApiFieldErrors = {};
@@ -131,7 +138,8 @@ export function validateQuestionSession(
   const difficulty = input.difficulty;
   if (!isDifficulty(difficulty)) fields.difficulty = `Escolha uma dificuldade: ${DIFFICULTIES.join(", ")}.`;
   const maxTextLength = options.allowLegacyTextLength ? Number.POSITIVE_INFINITY : MAX_TEXT_LENGTH;
-  const topic = textOrNull(input.topic, "topic", fields, maxTextLength);
+  const maxTopicLength = isKnownTopic(input.topic, disciplineId, options.isCatalogTopic) ? Number.POSITIVE_INFINITY : maxTextLength;
+  const topic = textOrNull(input.topic, "topic", fields, maxTopicLength);
   const subtopic = textOrNull(input.subtopic, "subtopic", fields, maxTextLength);
   const comment = textOrNull(input.comment, "comment", fields, MAX_COMMENT_LENGTH);
   if (!topic && subtopic) fields.subtopic = "Selecione uma materia antes do subtopico.";
@@ -186,7 +194,7 @@ export function validateStudyHours(
 
 export function validateStudiedTopic(
   value: unknown,
-  options: { today?: DateOnly } = {},
+  options: { today?: DateOnly; isCatalogTopic?: CatalogTopicCheck } = {},
 ): ValidationResult<StudiedTopicInput> {
   const input = objectValue(value);
   const fields: ApiFieldErrors = {};
@@ -197,7 +205,7 @@ export function validateStudiedTopic(
   const disciplineId = disciplineIdOrError(input.disciplineId, "disciplineId", fields);
   const topic = typeof input.topic === "string" ? input.topic.trim() : "";
   if (!topic) fields.topic = "Informe a materia estudada.";
-  else if (topic.length > MAX_TEXT_LENGTH) fields.topic = `Use no maximo ${MAX_TEXT_LENGTH} caracteres.`;
+  else if (topic.length > MAX_TEXT_LENGTH && !isKnownTopic(topic, disciplineId, options.isCatalogTopic)) fields.topic = `Use no maximo ${MAX_TEXT_LENGTH} caracteres.`;
   const subtopic = textOrNull(input.subtopic, "subtopic", fields);
   const comment = textOrNull(input.comment, "comment", fields, MAX_COMMENT_LENGTH);
   if (Object.keys(fields).length > 0 || disciplineId === null || !isDateOnly(input.studyDate)) {

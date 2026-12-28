@@ -10,16 +10,18 @@ import { ResponsiveDataTable } from "@/components/responsive-data-table";
 import { EmptyState, FeedbackAlert } from "@/components/query-states";
 import { formatDate, formatNumber, formatPercent } from "@/lib/format";
 import type { DateOnly, Discipline, PaginatedResult } from "@/lib/domain";
+import { editalPath, type Edital } from "@/lib/editais";
 import type { RepositoryQuestionRow } from "@/lib/db/repository";
 
 type QuestionHistoryProps = {
   result: PaginatedResult<RepositoryQuestionRow>;
   catalog: TopicCatalog;
   disciplines: Discipline[];
-  today: DateOnly;
+  edital: Edital;
+  maxDate: DateOnly;
 };
 
-export function QuestionHistory({ result, catalog, disciplines, today }: QuestionHistoryProps) {
+export function QuestionHistory({ result, catalog, disciplines, edital, maxDate }: QuestionHistoryProps) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [editing, setEditing] = useState<RepositoryQuestionRow | null>(null);
@@ -48,7 +50,7 @@ export function QuestionHistory({ result, catalog, disciplines, today }: Questio
         { key: "comment", label: "O que foi estudado", render: (row) => row.comment ? <span className="study-comment">{row.comment}</span> : "-" },
         { key: "action", label: "Ação", render: (row) => <div className="d-flex gap-2"><button className="btn btn-sm btn-outline-primary" onClick={() => setEditing(row)} type="button">Editar</button><DeleteConfirmation itemLabel={`a sessão de ${formatDate(row.studyDate)}`} onConfirm={() => remove(row.id)} /></div> },
       ]} rows={result.items} />
-      <Pagination basePath="/registrar" page={result.pageInfo.page} pageSize={result.pageInfo.pageSize} query="" total={result.pageInfo.total} />
+      <Pagination basePath={editalPath(edital, "/registrar")} page={result.pageInfo.page} pageSize={result.pageInfo.pageSize} query="" total={result.pageInfo.total} />
     </section>
     {editing ? <>
       <button aria-label="Fechar edição" className="modal-backdrop show border-0" onClick={() => setEditing(null)} type="button" />
@@ -67,7 +69,8 @@ export function QuestionHistory({ result, catalog, disciplines, today }: Questio
                 initialRecord={editing}
                 onCancel={() => setEditing(null)}
                 onSaved={() => { setEditing(null); setMessage("Registro atualizado."); router.refresh(); }}
-                today={today}
+                maxDate={maxDate}
+                minDate={edital.from}
               />
             </div>
           </div>

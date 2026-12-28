@@ -107,7 +107,7 @@ function ratio(numerator: number, denominator: number): number | null {
   return denominator > 0 ? numerator / denominator : null;
 }
 
-function addDays(value: DateOnly, days: number): DateOnly {
+export function addDays(value: DateOnly, days: number): DateOnly {
   const current = new Date(`${value}T12:00:00Z`);
   current.setUTCDate(current.getUTCDate() + days);
   return toDateOnly(current.toISOString().slice(0, 10));
@@ -130,7 +130,9 @@ function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
   return groups;
 }
 
-export function computeKpis(rows: MetricQuestion[]): Kpis {
+export type QuestionTotals = Pick<MetricQuestion, "attempted" | "correct" | "guesses" | "correctGuesses">;
+
+export function computeKpis(rows: readonly QuestionTotals[]): Kpis {
   const attempted = rows.reduce((sum, row) => sum + row.attempted, 0);
   const correct = rows.reduce((sum, row) => sum + row.correct, 0);
   const guesses = rows.reduce((sum, row) => sum + row.guesses, 0);

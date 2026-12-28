@@ -95,6 +95,20 @@ test("preserves legacy text length and hour precision during migration", () => {
   assert.equal(validateStudyHours({ studyDate: "2026-08-10", hours: 3.383 }, { today: toDateOnly("2026-08-10"), allowLegacyPrecision: true }).success, true);
 });
 
+test("accepts long topics only when they belong to the catalog", () => {
+  const longTopic = "x".repeat(201);
+  const today = toDateOnly("2026-08-10");
+  const isCatalogTopic = (disciplineId: DisciplineId, topic: string) => disciplineId === D1 && topic === longTopic;
+  const question = { studyDate: "2026-08-10", questionsAttempted: 10, correctAnswers: 8, guesses: 0, correctGuesses: 0, difficulty: "medio", topic: longTopic, subtopic: null };
+  const studied = { studyDate: "2026-08-10", topic: longTopic, subtopic: null };
+  assert.equal(validateQuestionSession({ ...question, disciplineId: D1 }, { today, isCatalogTopic }).success, true);
+  assert.equal(validateStudiedTopic({ ...studied, disciplineId: D1 }, { today, isCatalogTopic }).success, true);
+  for (const options of [{ today }, { today, isCatalogTopic }]) {
+    assert.equal(validateQuestionSession({ ...question, disciplineId: D2 }, options).success, false);
+    assert.equal(validateStudiedTopic({ ...studied, disciplineId: D2 }, options).success, false);
+  }
+});
+
 test("validates filter ranges and normalizes page size bounds", () => {
   const invalid = validateFilters({
     period: "custom",

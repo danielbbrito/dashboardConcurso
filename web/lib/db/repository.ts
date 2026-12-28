@@ -35,6 +35,8 @@ import {
   validateCycleOrder,
 } from "@/lib/domain";
 
+import { disciplineDisplayName } from "@/lib/catalog";
+
 import { db } from "./client";
 import { disciplineNotes, disciplines, questionSessions, studyCycleEntries, studyHours, studiedTopics } from "./schema";
 
@@ -120,14 +122,14 @@ function mapQuestion(row: {
   };
 }
 
-export async function listDisciplines(): Promise<Discipline[]> {
-  const rows = await db.select().from(disciplines).orderBy(asc(disciplines.displayOrder), asc(disciplines.id));
-  return rows.map((row) => ({ id: row.id as DisciplineId, name: row.name, block: row.block as Discipline["block"], examItems: row.examItems, displayOrder: row.displayOrder }));
+export async function listDisciplines(ids?: readonly DisciplineId[]): Promise<Discipline[]> {
+  const rows = await db.select().from(disciplines).where(ids ? inArray(disciplines.id, [...ids]) : undefined).orderBy(asc(disciplines.displayOrder), asc(disciplines.id));
+  return rows.map((row) => ({ id: row.id as DisciplineId, name: disciplineDisplayName(row.id, row.name), block: row.block as Discipline["block"], examItems: row.examItems, displayOrder: row.displayOrder }));
 }
 
 export async function getDiscipline(disciplineId: DisciplineId): Promise<Discipline | null> {
   const [row] = await db.select().from(disciplines).where(eq(disciplines.id, disciplineId));
-  return row ? { id: row.id as DisciplineId, name: row.name, block: row.block as Discipline["block"], examItems: row.examItems, displayOrder: row.displayOrder } : null;
+  return row ? { id: row.id as DisciplineId, name: disciplineDisplayName(row.id, row.name), block: row.block as Discipline["block"], examItems: row.examItems, displayOrder: row.displayOrder } : null;
 }
 
 export async function insertDisciplines(values: Array<Omit<Discipline, "id"> & { id: DisciplineId }>): Promise<void> {
@@ -203,7 +205,7 @@ export async function listQuestionSessions(userId: UserId, filters: QuestionSess
     .orderBy(desc(questionSessions.studyDate), desc(questionSessions.id))
     .limit(safePageSize).offset((safePage - 1) * safePageSize);
   return {
-    items: rows.map((row) => ({ ...mapQuestion(row, userId), disciplineName: row.disciplineName, block: row.block as Discipline["block"] })),
+    items: rows.map((row) => ({ ...mapQuestion(row, userId), disciplineName: disciplineDisplayName(row.disciplineId, row.disciplineName), block: row.block as Discipline["block"] })),
     pageInfo: { page: safePage, pageSize: safePageSize, total: Number(total), hasNextPage: safePage * safePageSize < Number(total) },
   };
 }
@@ -211,7 +213,7 @@ export async function listQuestionSessions(userId: UserId, filters: QuestionSess
 export async function listQuestionMetricRows(userId: UserId, filters: QuestionSessionFilters = {}): Promise<import("@/lib/domain").MetricQuestion[]> {
   const conditions = questionConditions(userId, filters);
   const rows = await db.select({ data: questionSessions.studyDate, disciplineId: questionSessions.disciplineId, disciplineName: disciplines.name, block: disciplines.block, attempted: questionSessions.questionsAttempted, correct: questionSessions.correctAnswers, guesses: questionSessions.guesses, correctGuesses: questionSessions.correctGuesses }).from(questionSessions).innerJoin(disciplines, eq(questionSessions.disciplineId, disciplines.id)).where(conditions.length ? and(...conditions) : undefined).orderBy(asc(questionSessions.studyDate), asc(questionSessions.id));
-  return rows.map((row) => ({ ...row, data: toDateOnly(row.data), disciplineId: row.disciplineId as DisciplineId, block: row.block as Discipline["block"] }));
+  return rows.map((row) => ({ ...row, data: toDateOnly(row.data), disciplineId: row.disciplineId as DisciplineId, disciplineName: disciplineDisplayName(row.disciplineId, row.disciplineName), block: row.block as Discipline["block"] }));
 }
 
 export async function aggregateQuestionsByDate(userId: UserId, filters: QuestionSessionFilters = {}): Promise<import("@/lib/domain").MetricQuestion[]> {
@@ -223,7 +225,14 @@ export async function aggregateQuestionsByDate(userId: UserId, filters: Question
 export async function aggregateQuestionsByDiscipline(userId: UserId, filters: QuestionSessionFilters = {}): Promise<import("@/lib/domain").MetricQuestion[]> {
   const conditions = questionConditions(userId, filters);
   const rows = await db.select({ disciplineId: questionSessions.disciplineId, disciplineName: disciplines.name, block: disciplines.block, attempted: sql<number>`coalesce(sum(${questionSessions.questionsAttempted}), 0)`, correct: sql<number>`coalesce(sum(${questionSessions.correctAnswers}), 0)`, guesses: sql<number>`coalesce(sum(${questionSessions.guesses}), 0)`, correctGuesses: sql<number>`coalesce(sum(${questionSessions.correctGuesses}), 0)` }).from(questionSessions).innerJoin(disciplines, eq(questionSessions.disciplineId, disciplines.id)).where(conditions.length ? and(...conditions) : undefined).groupBy(questionSessions.disciplineId, disciplines.name, disciplines.block).orderBy(asc(disciplines.name));
-  return rows.map((row) => ({ data: toDateOnly("2000-01-01"), disciplineId: row.disciplineId as DisciplineId, disciplineName: row.disciplineName, block: row.block as Discipline["block"], attempted: Number(row.attempted), correct: Number(row.correct), guesses: Number(row.guesses), correctGuesses: Number(row.correctGuesses) }));
+  return rows.map((row) => ({ data: toDateOnly("2000-01-01"), disciplineId: row.disciplineId as DisciplineId, disciplineName: disciplineDisplayName(row.disciplineId, row.disciplineName), block: row.block as Discipline["block"], attempted: Number(row.attempted), correct: Number(row.correct), guesses: Number(row.guesses), correctGuesses: Number(row.correctGuesses) }));
+}
+
+/** One row per discipline and topic, including sessions without a topic. */
+export async function aggregateQuestionsByDisciplineAndTopic(userId: UserId, filters: QuestionSessionFilters = {}): Promise<import("@/lib/domain").TopicQuestionTotals[]> {
+  const conditions = questionConditions(userId, filters);
+  const rows = await db.select({ disciplineId: questionSessions.disciplineId, topic: questionSessions.topic, attempted: sql<number>`coalesce(sum(${questionSessions.questionsAttempted}), 0)`, correct: sql<number>`coalesce(sum(${questionSessions.correctAnswers}), 0)`, guesses: sql<number>`coalesce(sum(${questionSessions.guesses}), 0)`, correctGuesses: sql<number>`coalesce(sum(${questionSessions.correctGuesses}), 0)` }).from(questionSessions).where(conditions.length ? and(...conditions) : undefined).groupBy(questionSessions.disciplineId, questionSessions.topic).orderBy(asc(questionSessions.disciplineId), asc(questionSessions.topic));
+  return rows.map((row) => ({ disciplineId: row.disciplineId as DisciplineId, topic: row.topic, attempted: Number(row.attempted), correct: Number(row.correct), guesses: Number(row.guesses), correctGuesses: Number(row.correctGuesses) }));
 }
 
 export async function aggregateTopics(userId: UserId, filters: QuestionSessionFilters = {}, includeSubtopics = false): Promise<TopicAggregateRow[]> {
@@ -243,7 +252,7 @@ export async function aggregateQuestionKpis(userId: UserId, filters: QuestionSes
   const conditions = questionConditions(userId, filters);
   const [row] = await db.select({ attempted: sql<number>`coalesce(sum(${questionSessions.questionsAttempted}), 0)`, correct: sql<number>`coalesce(sum(${questionSessions.correctAnswers}), 0)`, guesses: sql<number>`coalesce(sum(${questionSessions.guesses}), 0)`, correctGuesses: sql<number>`coalesce(sum(${questionSessions.correctGuesses}), 0)` }).from(questionSessions).where(conditions.length ? and(...conditions) : undefined);
   const values = row ?? { attempted: 0, correct: 0, guesses: 0, correctGuesses: 0 };
-  return computeKpis([{ data: toDateOnly("2000-01-01"), disciplineId: 0 as DisciplineId, disciplineName: "", block: "basico", attempted: Number(values.attempted), correct: Number(values.correct), guesses: Number(values.guesses), correctGuesses: Number(values.correctGuesses) }]);
+  return computeKpis([{ attempted: Number(values.attempted), correct: Number(values.correct), guesses: Number(values.guesses), correctGuesses: Number(values.correctGuesses) }]);
 }
 
 export async function getDisciplineNote(userId: UserId, disciplineId: DisciplineId): Promise<DisciplineNote | null> {
@@ -308,7 +317,7 @@ export async function listStudiedTopics(userId: UserId, filters: QuestionSession
   const conditions = topicConditions(userId, filters);
   const [{ total }] = await db.select({ total: count() }).from(studiedTopics).where(conditions.length ? and(...conditions) : undefined);
   const rows = await db.select({ id: studiedTopics.id, studyDate: studiedTopics.studyDate, disciplineId: studiedTopics.disciplineId, topic: studiedTopics.topic, subtopic: studiedTopics.subtopic, comment: studiedTopics.comment, createdAt: studiedTopics.createdAt, disciplineName: disciplines.name }).from(studiedTopics).innerJoin(disciplines, eq(studiedTopics.disciplineId, disciplines.id)).where(conditions.length ? and(...conditions) : undefined).orderBy(desc(studiedTopics.studyDate), desc(studiedTopics.id)).limit(safePageSize).offset((safePage - 1) * safePageSize);
-  return { items: rows.map((row) => ({ id: String(row.id), userId, studyDate: toDateOnly(row.studyDate), disciplineId: row.disciplineId as DisciplineId, topic: row.topic, subtopic: row.subtopic, comment: row.comment, createdAt: row.createdAt ?? "", disciplineName: row.disciplineName })), pageInfo: { page: safePage, pageSize: safePageSize, total: Number(total), hasNextPage: safePage * pageSize < Number(total) } };
+  return { items: rows.map((row) => ({ id: String(row.id), userId, studyDate: toDateOnly(row.studyDate), disciplineId: row.disciplineId as DisciplineId, topic: row.topic, subtopic: row.subtopic, comment: row.comment, createdAt: row.createdAt ?? "", disciplineName: disciplineDisplayName(row.disciplineId, row.disciplineName) })), pageInfo: { page: safePage, pageSize: safePageSize, total: Number(total), hasNextPage: safePage * pageSize < Number(total) } };
 }
 
 export async function deleteStudiedTopic(id: string, _userId: UserId): Promise<boolean> {
@@ -321,25 +330,30 @@ export async function listStudyCycle(userId: UserId): Promise<StudyCycleEntry[]>
   return rows.map((row) => ({ id: String(row.id), userId, disciplineId: row.disciplineId as DisciplineId, position: row.position, hours: row.hours }));
 }
 
-export async function saveStudyCycleOrder(userId: UserId, disciplineIds: DisciplineId[]): Promise<void> {
+/**
+ * The table holds one cycle per edital and `posicao` is unique across all of them, so both are
+ * rewritten together: disciplines outside `scope` keep their order and hours.
+ */
+export async function saveStudyCycleOrder(_userId: UserId, disciplineIds: DisciplineId[], scope: readonly DisciplineId[]): Promise<void> {
   await db.transaction(async (tx) => {
-    const knownRows = await tx.select({ id: disciplines.id }).from(disciplines);
+    const knownRows = await tx.select({ id: disciplines.id }).from(disciplines).where(inArray(disciplines.id, [...scope]));
     const validation = validateCycleOrder(disciplineIds, knownRows.map((row) => row.id as DisciplineId));
-    if (!validation.success) throw new Error(validation.error.error.message);
-    const existing = await tx.select().from(studyCycleEntries);
+    if (!validation.success) throw new Error(validation.error.error.fields?.order ?? validation.error.error.message);
+    const existing = await tx.select().from(studyCycleEntries).orderBy(asc(studyCycleEntries.position));
     const hoursByDiscipline = new Map(existing.map((row) => [row.disciplineId, row.hours]));
+    const otherCycles = existing.map((row) => row.disciplineId as DisciplineId).filter((id) => !scope.includes(id));
     await tx.delete(studyCycleEntries);
-    for (const [index, disciplineId] of disciplineIds.entries()) {
+    for (const [index, disciplineId] of [...otherCycles, ...disciplineIds].entries()) {
       await tx.insert(studyCycleEntries).values({ disciplineId, position: index + 1, hours: hoursByDiscipline.get(disciplineId) ?? 1 });
     }
   });
 }
 
-export async function saveStudyCycleHours(_userId: UserId, hoursByDiscipline: Record<string, number>): Promise<void> {
+export async function saveStudyCycleHours(_userId: UserId, hoursByDiscipline: Record<string, number>, scope: readonly DisciplineId[]): Promise<void> {
   const validation = validateCycleHours(hoursByDiscipline);
   if (!validation.success) throw new Error(validation.error.error.message);
   await db.transaction(async (tx) => {
-    const known = new Set((await tx.select({ id: disciplines.id }).from(disciplines)).map((row) => row.id));
+    const known = new Set((await tx.select({ id: disciplines.id }).from(disciplines).where(inArray(disciplines.id, [...scope]))).map((row) => row.id));
     const existing = await tx.select().from(studyCycleEntries);
     let nextPosition = Math.max(0, ...existing.map((row) => row.position)) + 1;
     for (const [disciplineIdText, hours] of Object.entries(validation.data)) {
