@@ -2,9 +2,9 @@ import type {
   ApiErrorCode,
   Block,
   Difficulty,
+  ManualStudyLevel,
   PeriodPreset,
   RankingMetric,
-  StudyLevel,
 } from "./constants";
 
 export type DateOnly = string & { readonly __dateOnly: unique symbol };
@@ -74,7 +74,8 @@ export type StudiedTopic = StudiedTopicInput & {
 export type TopicLevelInput = {
   disciplineId: DisciplineId;
   topic: string;
-  level: StudyLevel;
+  /** `null` means the automatic level. */
+  level: ManualStudyLevel | null;
 };
 
 export type StudyCycleEntry = {

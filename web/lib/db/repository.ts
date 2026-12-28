@@ -17,21 +17,20 @@ import {
 
 import {
   computeKpis,
-  DEFAULT_STUDY_LEVEL,
   groupQueueRows,
   isQueueOrder,
-  isStudyLevel,
+  isManualStudyLevel,
   type DateOnly,
   type Discipline,
   type DisciplineId,
   type DisciplineNote,
+  type ManualStudyLevel,
   type PaginatedResult,
   type QuestionSession,
   type QuestionSessionInput,
   type StudyCycleEntry,
   type StudyHours,
   type StudyHoursInput,
-  type StudyLevel,
   type StudyQueueRow,
   type StudiedTopic,
   type StudiedTopicInput,
@@ -276,13 +275,18 @@ export async function upsertDisciplineNote(userId: UserId, disciplineId: Discipl
   return { userId, disciplineId: row.disciplineId as DisciplineId, body: row.body, updatedAt: row.updatedAt ?? "" };
 }
 
-/** Levels already set, by topic name. A topic that was never set is absent. */
-export async function listTopicLevels(_userId: UserId, disciplineId: DisciplineId): Promise<Record<string, StudyLevel>> {
+/** Levels set by hand, by topic name. The other topics follow the automatic level. */
+export async function listTopicLevels(_userId: UserId, disciplineId: DisciplineId): Promise<Record<string, ManualStudyLevel>> {
   const rows = await db.select({ topic: topicLevels.topic, level: topicLevels.level }).from(topicLevels).where(eq(topicLevels.disciplineId, disciplineId));
-  return Object.fromEntries(rows.map(({ topic, level }) => [topic, isStudyLevel(level) ? level : DEFAULT_STUDY_LEVEL]));
+  return Object.fromEntries(rows.flatMap(({ topic, level }) => isManualStudyLevel(level) ? [[topic, level]] : []));
 }
 
-export async function upsertTopicLevel(_userId: UserId, { disciplineId, topic, level }: TopicLevelInput): Promise<void> {
+/** Without a level, the topic goes back to the automatic one. */
+export async function setTopicLevel(_userId: UserId, { disciplineId, topic, level }: TopicLevelInput): Promise<void> {
+  if (level === null) {
+    await db.delete(topicLevels).where(and(eq(topicLevels.disciplineId, disciplineId), eq(topicLevels.topic, topic)));
+    return;
+  }
   const updatedAt = sql`datetime('now')`;
   await db.insert(topicLevels).values({ disciplineId, topic, level, updatedAt }).onConflictDoUpdate({
     target: [topicLevels.disciplineId, topicLevels.topic],
@@ -339,6 +343,12 @@ export async function listStudiedTopics(userId: UserId, filters: QuestionSession
   const [{ total }] = await db.select({ total: count() }).from(studiedTopics).where(conditions.length ? and(...conditions) : undefined);
   const rows = await db.select({ id: studiedTopics.id, studyDate: studiedTopics.studyDate, disciplineId: studiedTopics.disciplineId, topic: studiedTopics.topic, subtopic: studiedTopics.subtopic, comment: studiedTopics.comment, createdAt: studiedTopics.createdAt, disciplineName: disciplines.name }).from(studiedTopics).innerJoin(disciplines, eq(studiedTopics.disciplineId, disciplines.id)).where(conditions.length ? and(...conditions) : undefined).orderBy(desc(studiedTopics.studyDate), desc(studiedTopics.id)).limit(safePageSize).offset((safePage - 1) * safePageSize);
   return { items: rows.map((row) => ({ id: String(row.id), userId, studyDate: toDateOnly(row.studyDate), disciplineId: row.disciplineId as DisciplineId, topic: row.topic, subtopic: row.subtopic, comment: row.comment, createdAt: row.createdAt ?? "", disciplineName: disciplineDisplayName(row.disciplineId, row.disciplineName) })), pageInfo: { page: safePage, pageSize: safePageSize, total: Number(total), hasNextPage: safePage * pageSize < Number(total) } };
+}
+
+/** Names of the topics recorded as studied, each one once. */
+export async function listStudiedTopicNames(userId: UserId, filters: QuestionSessionFilters = {}): Promise<string[]> {
+  const rows = await db.selectDistinct({ topic: studiedTopics.topic }).from(studiedTopics).where(and(...topicConditions(userId, filters)));
+  return rows.map(({ topic }) => topic);
 }
 
 export async function deleteStudiedTopic(id: string, _userId: UserId): Promise<boolean> {

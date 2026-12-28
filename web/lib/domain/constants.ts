@@ -18,11 +18,10 @@ export const DIFFICULTY_VALUES: Record<Difficulty, 1 | 2 | 3 | 4> = {
   dificil: 4,
 };
 
-/** Self-assessed level of an edital topic. The first one is the default for topics never set. */
-export const STUDY_LEVELS = ["nao_estudada", "basico", "intermediario", "avancado", "dominada"] as const;
-export type StudyLevel = (typeof STUDY_LEVELS)[number];
-
-export const DEFAULT_STUDY_LEVEL: StudyLevel = "nao_estudada";
+/** Levels of an edital topic that can be set by hand, in place of the automatic one. */
+export const MANUAL_STUDY_LEVELS = ["basico", "intermediario", "avancado", "dominada"] as const;
+export type ManualStudyLevel = (typeof MANUAL_STUDY_LEVELS)[number];
+export type StudyLevel = "nao_estudada" | ManualStudyLevel;
 
 export const STUDY_LEVEL_LABELS: Record<StudyLevel, string> = {
   nao_estudada: "Não estudada",
@@ -60,8 +59,8 @@ export function isDifficulty(value: unknown): value is Difficulty {
   return typeof value === "string" && (DIFFICULTIES as readonly string[]).includes(value);
 }
 
-export function isStudyLevel(value: unknown): value is StudyLevel {
-  return typeof value === "string" && (STUDY_LEVELS as readonly string[]).includes(value);
+export function isManualStudyLevel(value: unknown): value is ManualStudyLevel {
+  return typeof value === "string" && (MANUAL_STUDY_LEVELS as readonly string[]).includes(value);
 }
 
 export function isRankingMetric(value: unknown): value is RankingMetric {

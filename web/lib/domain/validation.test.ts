@@ -137,6 +137,7 @@ test("validates cycle uniqueness, known disciplines, and hour limits", () => {
 test("accepts a study level only for a topic of the discipline", () => {
   const isCatalogTopic = (id: DisciplineId, topic: string) => id === D1 && topic === "Crase";
   assert.deepEqual(validateTopicLevel({ topic: "Crase", level: "basico" }, D1, isCatalogTopic), { success: true, data: { disciplineId: D1, topic: "Crase", level: "basico" } });
+  assert.equal(validateTopicLevel({ topic: "Crase", level: null }, D1, isCatalogTopic).success, true);
   for (const [value, id, field] of [
     [{ topic: "Crase", level: "basico" }, D2, "topic"],
     [{ topic: "Crase", level: "Básico" }, D1, "level"],

@@ -9,9 +9,9 @@ import {
   recordQuestionSession,
   recordStudyHours,
   recordStudiedTopic,
+  setTopicLevel,
   updateQuestionSession,
   updateStudiedTopic,
-  upsertTopicLevel,
 } from "@/lib/db/repository";
 import {
   computeKpis,
@@ -107,6 +107,6 @@ export async function editStudiedTopic(user: AuthorizedUser, id: string, value: 
 export async function saveTopicLevel(user: AuthorizedUser, disciplineId: DisciplineId, value: unknown) {
   const validation = validateTopicLevel(value, disciplineId, isCatalogTopic);
   if (!validation.success) return validation;
-  await upsertTopicLevel(await ensureApplicationUser(user), validation.data);
+  await setTopicLevel(await ensureApplicationUser(user), validation.data);
   return validation;
 }

@@ -130,6 +130,22 @@ test("repositories scope user data and keep cycle mutations atomic", async () =>
   assert.deepEqual(await repository.listTopicLevels(userOne, newOne), { [topicName]: "avancado" });
   assert.deepEqual(await repository.listTopicLevels(userOne, disciplineOne), {});
 
+  const { getTopicLevels } = await import("@/lib/discipline-analytics");
+  const { EDITAIS } = await import("@/lib/editais");
+  const levelsOf = async () => {
+    const { automatic, manual } = await getTopicLevels(userOne, newOne, EDITAIS["pos-edital"]);
+    return { level: automatic[topicName].level, accuracy: automatic[topicName].accuracy, manual: manual[topicName] };
+  };
+  assert.deepEqual(await levelsOf(), { level: "nao_estudada", accuracy: null, manual: "avancado" });
+  assert.equal((await services.saveTopicLevel(user, newOne, { topic: topicName, level: null })).success, true);
+  const theory = await services.saveStudiedTopic(user, { studyDate: "2026-12-28", disciplineId: newOne, topic: topicName }, now);
+  assert.deepEqual(await levelsOf(), { level: "basico", accuracy: null, manual: undefined });
+  const practice = await services.saveQuestionSession(user, { ...sessionOf("2026-12-28", newOne), questionsAttempted: 20, correctAnswers: 16, guesses: 2, correctGuesses: 2, topic: topicName }, now);
+  assert.deepEqual(await levelsOf(), { level: "intermediario", accuracy: 0.7, manual: undefined }, "lucky guesses do not count");
+  assert.ok(theory.success && practice.success);
+  await repository.deleteStudiedTopic(theory.data.id, userOne);
+  await repository.deleteQuestionSession(practice.data.session.id, userOne);
+
   await repository.recordQuestionSession(userOne, { studyDate: toDateOnly("2026-12-20"), disciplineId: disciplineTwo, questionsAttempted: 8, correctAnswers: 6, guesses: 2, correctGuesses: 1, difficulty: "medio", topic: "Noções de estatística", subtopic: null, comment: null });
   await repository.recordQuestionSession(userOne, { studyDate: toDateOnly("2026-12-21"), disciplineId: disciplineTwo, questionsAttempted: 2, correctAnswers: 1, guesses: 0, correctGuesses: 0, difficulty: "facil", topic: "Noções de estatística", subtopic: null, comment: null });
   assert.deepEqual(await repository.aggregateQuestionsByDisciplineAndTopic(userOne, { to: toDateOnly("2026-12-27") }), [

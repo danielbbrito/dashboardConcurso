@@ -2,9 +2,9 @@ import {
   DEFAULT_PAGE_SIZE,
   DIFFICULTIES,
   isDifficulty,
+  isManualStudyLevel,
   isPeriodPreset,
   isRankingMetric,
-  isStudyLevel,
   MAX_PAGE_SIZE,
   type Difficulty,
 } from "./constants";
@@ -223,8 +223,9 @@ export function validateTopicLevel(value: unknown, disciplineId: DisciplineId, i
   if (!input) return invalid({ form: "Informe a matéria e o nível de estudo." });
   const { topic, level } = input;
   if (typeof topic !== "string" || !isCatalogTopic(disciplineId, topic)) fields.topic = "A matéria não pertence a esta disciplina.";
-  if (!isStudyLevel(level)) fields.level = "Escolha um nível de estudo válido.";
-  if (typeof topic !== "string" || !isStudyLevel(level) || Object.keys(fields).length > 0) return invalid(fields);
+  const validLevel = level === null || isManualStudyLevel(level);
+  if (!validLevel) fields.level = "Escolha um nível de estudo válido.";
+  if (typeof topic !== "string" || !validLevel || Object.keys(fields).length > 0) return invalid(fields);
   return { success: true, data: { disciplineId, topic, level } };
 }
 
