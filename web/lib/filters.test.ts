@@ -46,19 +46,19 @@ test("counts the Pré-edital shortcuts back from 27/12/2026", () => {
   assert.deepEqual(range("period=month", date, pre), ["month", "2026-12-01", "2026-12-27"]);
 });
 
-test("never goes back before 28/12/2026 in the Pós-edital", () => {
-  assert.deepEqual(range("", "2026-12-28", pos), ["30d", "2026-12-28", "2026-12-28"]);
-  assert.deepEqual(range("period=7d", "2027-01-01", pos), ["7d", "2026-12-28", "2027-01-01"]);
-  assert.deepEqual(range("period=month", "2026-12-30", pos), ["month", "2026-12-28", "2026-12-30"]);
+test("goes back before 28/12/2026 in the Pós-edital, where questions follow the discipline", () => {
+  assert.deepEqual(range("", "2026-12-28", pos), ["30d", "2026-11-29", "2026-12-28"]);
+  assert.deepEqual(range("period=7d", "2027-01-01", pos), ["7d", "2026-12-26", "2027-01-01"]);
+  assert.deepEqual(range("period=month", "2026-12-30", pos), ["month", "2026-12-01", "2026-12-30"]);
   assert.deepEqual(range("period=30d", "2027-03-10", pos), ["30d", "2027-02-09", "2027-03-10"]);
-  assert.deepEqual(range("period=90d", "2027-03-10", pos), ["90d", "2026-12-28", "2027-03-10"]);
-  assert.deepEqual(range("period=all", "2027-03-10", pos), ["all", "2026-12-28", null]);
+  assert.deepEqual(range("period=90d", "2027-03-10", pos), ["90d", "2026-12-11", "2027-03-10"]);
+  assert.deepEqual(range("period=all", "2027-03-10", pos), ["all", null, null]);
 });
 
-test("trims custom ranges that cross the cutoff", () => {
+test("trims custom ranges only at the last day of the Pré-edital", () => {
   const crossing = "period=custom&from=2026-12-01&to=2027-01-31";
   assert.deepEqual(range(crossing, "2027-03-10", pre), ["custom", "2026-12-01", "2026-12-27"]);
-  assert.deepEqual(range(crossing, "2027-03-10", pos), ["custom", "2026-12-28", "2027-01-31"]);
+  assert.deepEqual(range(crossing, "2027-03-10", pos), ["custom", "2026-12-01", "2027-01-31"]);
 });
 
 test("drops disciplines of the other edital from the filter", () => {

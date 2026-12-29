@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { DISCIPLINES, DISCIPLINES_2026 } from "./catalog";
-import { clampToEdital, DEFAULT_EDITAL_SLUG, EDITAIS, editalForDate, editalForDiscipline, editalPath, isEditalSlug } from "./editais";
-import { toDateOnly } from "@/lib/domain";
+import { clampQuestionDate, clampToEdital, DEFAULT_EDITAL_SLUG, EDITAIS, editalForDate, editalForDiscipline, editalPath, isEditalSlug, limitToEdital, questionDisciplines } from "./editais";
+import { toDateOnly, type DisciplineId } from "@/lib/domain";
 
 test("assigns every catalog discipline to exactly one edital", () => {
   assert.deepEqual([...EDITAIS["pre-edital"].disciplineIds], DISCIPLINES.map(({ id }) => id));
@@ -40,4 +40,20 @@ test("limits dates to the period and builds addresses", () => {
   assert.equal(clampToEdital(pos, toDateOnly("2027-01-05")), "2027-01-05");
   assert.equal(editalPath(pre), "/pre-edital");
   assert.equal(editalPath(pos, "/registrar"), "/pos-edital/registrar");
+});
+
+test("limits study hours by date, and questions by discipline", () => {
+  const pre = EDITAIS["pre-edital"];
+  const pos = EDITAIS["pos-edital"];
+  const [september, january] = [toDateOnly("2026-09-01"), toDateOnly("2027-01-05")];
+  assert.deepEqual(limitToEdital({ from: september, to: january }, pos), { from: "2026-12-28", to: january });
+  assert.deepEqual(limitToEdital({ from: september, to: january }, pre), { from: september, to: "2026-12-27" });
+  assert.deepEqual(limitToEdital({ from: null, to: null }, pos), { from: "2026-12-28", to: null });
+  assert.equal(clampQuestionDate(pos, september), september);
+  assert.equal(clampQuestionDate(pre, january), "2026-12-27");
+
+  const ids = (...values: number[]) => values as DisciplineId[];
+  assert.deepEqual(questionDisciplines(pre), [...pre.disciplineIds]);
+  assert.deepEqual(questionDisciplines(pos, ids(1, 11)), [11]);
+  assert.deepEqual(questionDisciplines(pos, ids(1)), [...pos.disciplineIds], "never falls back to the whole database");
 });

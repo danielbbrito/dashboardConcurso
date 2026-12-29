@@ -35,7 +35,7 @@ export default async function OverviewPage({ params, searchParams }: { params: E
   const today = todayDateOnly(env.timezone);
   const filters = parseFilters(await searchParams, today, edital);
   const userId = await ensureApplicationUser(user);
-  const [disciplines, overview] = await Promise.all([listDisciplines(edital.disciplineIds), getOverviewData(userId, filters)]);
+  const [disciplines, overview] = await Promise.all([listDisciplines(edital.disciplineIds), getOverviewData(userId, filters, edital)]);
   const hasQuestions = overview.kpis.attempted > 0;
   const rankingRows = overview.ranking.map((row) => ({ ...row, id: row.disciplineId }));
 
@@ -60,13 +60,14 @@ export default async function OverviewPage({ params, searchParams }: { params: E
         <KpiCard label="Taxa de acerto" value={formatPercent(overview.kpis.accuracy)} />
         <KpiCard label="Taxa sem chute" value={formatPercent(overview.kpis.safeAccuracy)} />
         <KpiCard label="Taxa de acerto (não chutadas)" value={formatPercent(overview.kpis.nonGuessAccuracy)} />
+        <KpiCard label={`Média móvel (${overview.average.windowDays} dias)`} value={formatPercent(overview.average.latest?.accuracy ?? null)} />
       </div>
 
       {!hasQuestions ? (
         <EmptyState actionHref={editalPath(edital, "/registrar")} actionLabel="Registrar primeira sessão" description="Ainda não há sessões para o período e disciplinas selecionados." title="Nenhum dado neste filtro" />
       ) : (
         <>
-          <div className="mb-4"><OverviewChartsLoader daily={overview.daily} disciplinePerformance={overview.disciplinePerformance} weekly={overview.weekly} /></div>
+          <div className="mb-4"><OverviewChartsLoader average={overview.average} daily={overview.daily} disciplinePerformance={overview.disciplinePerformance} weekly={overview.weekly} /></div>
           <section aria-labelledby="ranking-title" className="card border-0 shadow-sm mb-4">
             <div className="card-body">
               <div className="d-flex flex-column flex-lg-row justify-content-between gap-3 mb-3">

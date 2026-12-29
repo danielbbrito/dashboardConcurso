@@ -62,6 +62,27 @@ export function clampToEdital(edital: Edital, date: DateOnly): DateOnly {
   return date;
 }
 
+type DateLimits = { from: DateOnly | null; to: DateOnly | null };
+
+/** Study hours have no discipline, so only their date tells the edital. */
+export function limitToEdital({ from, to }: DateLimits, edital: Edital): DateLimits {
+  return { from: from ? clampToEdital(edital, from) : edital.from, to: to ? clampToEdital(edital, to) : edital.to };
+}
+
+/**
+ * Questions follow the discipline, not the date: the Portuguese questions solved before the cutoff
+ * belong to the Pós-edital. Only the last day of a closed edital limits their dates.
+ */
+export function clampQuestionDate(edital: Edital, date: DateOnly): DateOnly {
+  return edital.to !== null && date > edital.to ? edital.to : date;
+}
+
+/** Disciplines of a question query. Without a selection, all of the edital: never all of the database. */
+export function questionDisciplines(edital: Edital, selected: readonly DisciplineId[] = []): DisciplineId[] {
+  const valid = selected.filter((id) => edital.disciplineIds.includes(id));
+  return valid.length > 0 ? valid : [...edital.disciplineIds];
+}
+
 export function editalPath(edital: Edital, path = ""): string {
   return `/${edital.slug}${path}`;
 }

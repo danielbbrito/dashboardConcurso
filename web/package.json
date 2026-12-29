@@ -15,6 +15,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:migrate:record-comments": "tsx scripts/migrate-record-comments.ts",
     "db:migrate:study-tables": "tsx scripts/migrate-study-tables.ts",
+    "db:migrate:portuguese-questions": "tsx scripts/migrate-portuguese-questions.ts",
+    "db:migrate:edital-names": "NODE_OPTIONS=--require=./scripts/test-server-only.cjs tsx scripts/migrate-edital-names.ts",
     "db:seed:edital-2026": "NODE_OPTIONS=--require=./scripts/test-server-only.cjs tsx scripts/seed-edital-2026.ts",
     "db:seed": "NODE_OPTIONS=--require=./scripts/test-server-only.cjs tsx scripts/seed.ts",
     "db:migrate:dry-run": "tsx scripts/migrate-legacy.ts",

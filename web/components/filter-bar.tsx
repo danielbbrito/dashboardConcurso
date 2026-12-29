@@ -55,7 +55,7 @@ export function FilterBar({ disciplines, edital, today }: FilterBarProps) {
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const filters = parseFilters(new URLSearchParams(searchParams.toString()), today, edital);
-  const dateLimits = { min: edital.from ?? undefined, max: clampToEdital(edital, today) };
+  const dateLimits = { max: clampToEdital(edital, today) };
 
   function updateUrl(nextFilters: FilterState) {
     const params = new URLSearchParams(searchParams.toString());

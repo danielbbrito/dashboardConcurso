@@ -14,15 +14,18 @@ import {
 } from "recharts";
 import type { ReactNode } from "react";
 
+import { AccuracyByNameChart } from "@/components/accuracy-by-name-chart";
+import { MovingAverageChart } from "@/components/moving-average-chart";
 import { formatDate, formatNumber, formatPercent } from "@/lib/format";
-import type { DailySeriesPoint, RankingRow, WeeklySeriesPoint } from "@/lib/domain";
+import type { DailySeriesPoint, MovingAverage, RankingRow, WeeklySeriesPoint } from "@/lib/domain";
 
-export default function OverviewCharts({ daily, disciplinePerformance, weekly }: { daily: DailySeriesPoint[]; disciplinePerformance: RankingRow[]; weekly: WeeklySeriesPoint[] }) {
+export default function OverviewCharts({ average, daily, disciplinePerformance, weekly }: { average: MovingAverage; daily: DailySeriesPoint[]; disciplinePerformance: RankingRow[]; weekly: WeeklySeriesPoint[] }) {
   const dailyChart = daily.map((row) => ({ ...row, label: formatDate(row.data) }));
   const weeklyChart = weekly.map((row) => ({ ...row, label: formatDate(row.weekStart) }));
-  const disciplineChart = disciplinePerformance.map((row) => ({ ...row, label: row.disciplineName }));
+  const disciplineChart = disciplinePerformance.map((row) => ({ label: row.disciplineName, accuracy: row.accuracy }));
   return (
     <div className="row g-3">
+      <div className="col-12"><MovingAverageChart average={average} /></div>
       <div className="col-12">
         <ChartCard title="Evolução diária" summary={daily.length > 0 ? `${formatNumber(daily.at(-1)?.attemptedAccumulated ?? 0)} questões acumuladas; taxa acumulada de ${formatPercent(daily.at(-1)?.accumulatedAccuracy ?? null)}.` : "Sem pontos no período."}>
           <ResponsiveContainer height={280} width="100%"><ComposedChart data={dailyChart}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" /><YAxis /><Tooltip /><Legend /><Bar dataKey="attempted" fill="#195da8" name="Questões" /><Line dataKey="accumulatedAccuracy" dot={false} name="Taxa acumulada" stroke="#10283f" strokeWidth={2} yAxisId="right" /><YAxis orientation="right" domain={[0, 1]} tickFormatter={(value) => `${Math.round(value * 100)}%`} yAxisId="right" /></ComposedChart></ResponsiveContainer>
@@ -35,7 +38,7 @@ export default function OverviewCharts({ daily, disciplinePerformance, weekly }:
       </div>
       <div className="col-12 col-xl-6">
         <ChartCard title="Desempenho por disciplina" summary={disciplinePerformance.length > 0 ? `${disciplinePerformance.length} disciplinas com registros.` : "Sem disciplinas no período."}>
-          <ResponsiveContainer height={240} width="100%"><BarChart data={disciplineChart} layout="vertical"><CartesianGrid strokeDasharray="3 3" /><XAxis domain={[0, 1]} tickFormatter={(value) => `${Math.round(value * 100)}%`} type="number" /><YAxis dataKey="label" type="category" width={120} /><Tooltip formatter={(value) => formatPercent(Number(value))} /><Bar dataKey="accuracy" fill="#195da8" name="Acurácia" /></BarChart></ResponsiveContainer>
+          <AccuracyByNameChart rows={disciplineChart} />
         </ChartCard>
       </div>
       <div className="col-12"><ChartTable rows={disciplinePerformance} /></div>

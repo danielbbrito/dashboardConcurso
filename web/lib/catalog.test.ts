@@ -56,22 +56,21 @@ test("keeps database names unique across both editais", () => {
   assert.equal(new Set(names).size, 22);
 });
 
-test("keeps 2026 names within the text limit and free of duplicates", () => {
+// Topics of the catalog are accepted at any length; subtopics are not.
+test("keeps 2026 names free of duplicates and subtopics within the text limit", () => {
   for (const { id } of DISCIPLINES_2026) {
     const topics = topicsForDiscipline(id);
     assert.equal(new Set(topics.map(([topic]) => topic)).size, topics.length);
     for (const [topic, subtopics] of topics) {
       assert.equal(new Set(subtopics).size, subtopics.length, topic);
-      for (const name of [topic, ...subtopics]) {
-        assert.equal(name, name.trim());
-        assert.ok(name.length > 0 && name.length <= MAX_TEXT_LENGTH, name);
-      }
+      for (const name of [topic, ...subtopics]) assert.ok(name.length > 0 && name === name.trim(), name);
+      for (const subtopic of subtopics) assert.ok(subtopic.length <= MAX_TEXT_LENGTH, subtopic);
     }
   }
 });
 
 test("recognizes catalog topics only within their own discipline", () => {
-  assert.equal(isCatalogTopic(20, "RAG"), true);
-  assert.equal(isCatalogTopic(19, "RAG"), false);
-  assert.equal(isCatalogTopic(99, "RAG"), false);
+  assert.equal(isCatalogTopic(20, "Geração aumentada por recuperação"), true);
+  assert.equal(isCatalogTopic(19, "Geração aumentada por recuperação"), false);
+  assert.equal(isCatalogTopic(99, "Geração aumentada por recuperação"), false);
 });

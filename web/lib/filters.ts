@@ -57,13 +57,6 @@ function normalizeDates(period: PeriodPreset, from: DateOnly | null, to: DateOnl
   return { from: addDays(today, -29), to: today };
 }
 
-function limitToEdital(dates: Pick<FilterState, "from" | "to">, edital: Edital): Pick<FilterState, "from" | "to"> {
-  return {
-    from: dates.from ? clampToEdital(edital, dates.from) : edital.from,
-    to: dates.to ? clampToEdital(edital, dates.to) : edital.to,
-  };
-}
-
 function normalizeDisciplines(value: string | undefined, edital: Edital | null): DisciplineId[] {
   return [...new Set((value ?? "")
     .split(",")
@@ -83,17 +76,20 @@ function sundayOfWeek(value: DateOnly): DateOnly {
   return date.toISOString().slice(0, 10) as DateOnly;
 }
 
-/** With an edital, every period stays inside its dates and shortcuts count back from its last day. */
+/**
+ * With an edital, shortcuts count back from its last day and nothing passes it. The first day does not
+ * limit the period, because questions follow the discipline: study hours also need `limitToEdital`.
+ */
 export function parseFilters(input: QueryInput, today: DateOnly, edital: Edital | null = null): FilterState {
   const period = normalizePeriod(valueOf(input, "period"), edital);
   const reference = edital ? clampToEdital(edital, today) : today;
-  const requested = normalizeDates(period, parseDate(valueOf(input, "from")), parseDate(valueOf(input, "to")), reference);
-  const dates = edital ? limitToEdital(requested, edital) : requested;
+  const dates = normalizeDates(period, parseDate(valueOf(input, "from")), parseDate(valueOf(input, "to")), reference);
   const metricValue = valueOf(input, "metric");
   const week = parseDate(valueOf(input, "week"));
   return {
     period,
-    ...dates,
+    from: dates.from,
+    to: dates.to ?? edital?.to ?? null,
     disciplineIds: normalizeDisciplines(valueOf(input, "disciplines"), edital),
     metric: metricValue && isRankingMetric(metricValue) ? metricValue : "accuracy",
     minQuestions: normalizeNonNegativeInteger(valueOf(input, "minQuestions"), DEFAULT_MIN_QUESTIONS),

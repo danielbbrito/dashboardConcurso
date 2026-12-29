@@ -6,7 +6,7 @@ import { listDisciplines, listQuestionSessions } from "@/lib/db/repository";
 import { todayDateOnly } from "@/lib/domain";
 import { getServerEnv } from "@/lib/env";
 import { catalogForDisciplines } from "@/lib/catalog";
-import { clampToEdital } from "@/lib/editais";
+import { clampToEdital, questionDisciplines } from "@/lib/editais";
 import { requireEdital, type EditalParams } from "@/lib/edital-route";
 
 export default function RegisterPage({ params }: { params: EditalParams }) {
@@ -17,7 +17,7 @@ async function RegisterContent({ params }: { params: EditalParams }) {
   const edital = await requireEdital(params);
   const user = await requireAuthorizedUser();
   const userId = await ensureApplicationUser(user);
-  const [disciplines, history] = await Promise.all([listDisciplines(edital.disciplineIds), listQuestionSessions(userId, { from: edital.from, to: edital.to })]);
+  const [disciplines, history] = await Promise.all([listDisciplines(edital.disciplineIds), listQuestionSessions(userId, { disciplineIds: questionDisciplines(edital) })]);
   const maxDate = clampToEdital(edital, todayDateOnly(getServerEnv().timezone));
   const catalog = catalogForDisciplines(edital.disciplineIds);
   const historyKey = `${history.pageInfo.total}:${history.items.map((item) => item.id).join(",")}`;

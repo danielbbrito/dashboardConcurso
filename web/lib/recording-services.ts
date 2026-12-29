@@ -26,7 +26,7 @@ import {
   validateTopicLevel,
 } from "@/lib/domain";
 
-/** The date decides the edital, so a discipline of one cannot be recorded in the period of the other. */
+/** New records follow the date, so a discipline of one edital cannot be recorded in the period of the other. */
 function editalMismatch(disciplineId: DisciplineId, studyDate: DateOnly) {
   const expected = editalForDate(studyDate);
   if (editalForDiscipline(disciplineId)?.slug === expected.slug) return null;
@@ -36,14 +36,16 @@ function editalMismatch(disciplineId: DisciplineId, studyDate: DateOnly) {
 
 type ValidatedQuestionSession = { input: QuestionSessionInput; discipline: Discipline };
 
-async function validateQuestionRecord(value: unknown, today: DateOnly) {
+async function validateQuestionRecord(value: unknown, today: DateOnly, editing = false) {
   const validation = validateQuestionSession(value, { today, isCatalogTopic });
   if (!validation.success) return validation;
   const discipline = await getDiscipline(validation.data.disciplineId);
   if (!discipline) {
     return { success: false as const, error: { error: { code: "VALIDATION_ERROR" as const, message: "Revise os campos destacados.", fields: { disciplineId: "A disciplina selecionada não existe." } } } };
   }
-  const mismatch = editalMismatch(validation.data.disciplineId, validation.data.studyDate);
+  // The Portuguese questions moved to the Pós-edital kept their dates, and must remain editable.
+  const mayKeepOldDate = editing && editalForDiscipline(discipline.id)?.slug === "pos-edital";
+  const mismatch = mayKeepOldDate ? null : editalMismatch(validation.data.disciplineId, validation.data.studyDate);
   if (mismatch) return mismatch;
   if (validation.data.subtopic && validation.data.topic && subtopicsForTopic(discipline.id, validation.data.topic).length > 0 && !subtopicsForTopic(discipline.id, validation.data.topic).includes(validation.data.subtopic)) {
     return { success: false as const, error: { error: { code: "VALIDATION_ERROR" as const, message: "Revise os campos destacados.", fields: { subtopic: "O subtópico não pertence à matéria selecionada." } } } };
@@ -66,7 +68,7 @@ export async function saveQuestionSession(user: AuthorizedUser, value: unknown, 
 }
 
 export async function editQuestionSession(user: AuthorizedUser, id: string, value: unknown, today: DateOnly) {
-  const validation = await validateQuestionRecord(value, today);
+  const validation = await validateQuestionRecord(value, today, true);
   if (!validation.success) return validation;
   const userId = await ensureApplicationUser(user);
   return { success: true as const, data: await updateQuestionSession(id, userId, validation.data.input) };

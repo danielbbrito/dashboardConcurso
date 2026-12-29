@@ -70,7 +70,7 @@ export function QuestionHistory({ result, catalog, disciplines, edital, maxDate 
                 onCancel={() => setEditing(null)}
                 onSaved={() => { setEditing(null); setMessage("Registro atualizado."); router.refresh(); }}
                 maxDate={maxDate}
-                minDate={edital.from}
+                minDate={null}
               />
             </div>
           </div>

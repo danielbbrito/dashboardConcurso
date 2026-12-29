@@ -117,6 +117,9 @@ test("repositories scope user data and keep cycle mutations atomic", async () =>
     const edited = await services.editQuestionSession(user, oldRecord.data.session.id, { ...sessionOf("2026-12-26", disciplineOne), correctAnswers: 9 }, now);
     assert.equal(edited.success && edited.data?.correctAnswers, 9);
     assert.equal((await services.editQuestionSession(user, oldRecord.data.session.id, sessionOf("2026-12-28", disciplineOne), now)).success, false);
+    const moved = await services.editQuestionSession(user, oldRecord.data.session.id, { ...sessionOf("2026-12-26", newOne), correctAnswers: 8 }, now);
+    assert.equal(moved.success && moved.data?.correctAnswers, 8, "a question moved to the Pós-edital keeps its date");
+    await services.editQuestionSession(user, oldRecord.data.session.id, { ...sessionOf("2026-12-26", disciplineOne), correctAnswers: 9 }, now);
   }
   const names = (await repository.listQuestionSessions(userOne)).items.map(({ disciplineName }) => disciplineName);
   assert.deepEqual(names, ["Língua Portuguesa", "D1"]);
@@ -131,9 +134,8 @@ test("repositories scope user data and keep cycle mutations atomic", async () =>
   assert.deepEqual(await repository.listTopicLevels(userOne, disciplineOne), {});
 
   const { getTopicLevels } = await import("@/lib/discipline-analytics");
-  const { EDITAIS } = await import("@/lib/editais");
   const levelsOf = async () => {
-    const { automatic, manual } = await getTopicLevels(userOne, newOne, EDITAIS["pos-edital"]);
+    const { automatic, manual } = await getTopicLevels(userOne, newOne);
     return { level: automatic[topicName].level, accuracy: automatic[topicName].accuracy, manual: manual[topicName] };
   };
   assert.deepEqual(await levelsOf(), { level: "nao_estudada", accuracy: null, manual: "avancado" });
@@ -158,7 +160,7 @@ test("repositories scope user data and keep cycle mutations atomic", async () =>
   assert.equal(integrated.kpis.total.attempted, direct.attempted);
   assert.equal(integrated.areas.reduce((sum, row) => sum + row.total.correct, 0), direct.correct);
   assert.equal(integrated.weekly.reduce((sum, row) => sum + row.attempted, 0), direct.attempted);
-  assert.deepEqual(integrated.areas.filter((row) => row.total.attempted > 0).map((row) => [row.name, row.pre.attempted, row.post.attempted]), [["Língua Portuguesa", 10, 10], ["Probabilidade e Estatística", 10, 0]]);
+  assert.deepEqual(integrated.areas.filter((row) => row.total.attempted > 0).map((row) => [row.name, row.pre.attempted, row.post.attempted]), [["Língua Portuguesa", 10, 10], ["Probabilidade, estatística, econometria e inferência", 10, 0]]);
   assert.deepEqual(integrated.hours, { pre: 2, post: 0, total: 2 });
 
   await migrationClient.close();
